@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   Clock,
@@ -36,6 +36,7 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
   const [search, setSearch] = useState("");
   const [confirmingEntry, setConfirmingEntry] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
 
   const counts = useMemo(() => {
     const result = {
@@ -81,7 +82,8 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
   }, [entries, activeTab, search]);
 
   async function handleConfirmMarkPaid() {
-    if (!confirmingEntry) return;
+    if (!confirmingEntry || submitLock.current) return;
+    submitLock.current = true;
     setSubmitting(true);
 
     try {
@@ -110,6 +112,7 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
     } catch {
       toast.error("Erro inesperado ao confirmar pagamento da entrada.");
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }

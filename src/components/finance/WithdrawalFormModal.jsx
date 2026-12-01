@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertCircle, HandCoins } from "lucide-react";
 import { createWithdrawalAction } from "@/actions/finance";
 import { Button } from "@/components/ui/Button";
@@ -32,6 +32,7 @@ export function WithdrawalFormModal({
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
 
   function handleChange(field, value) {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -59,6 +60,8 @@ export function WithdrawalFormModal({
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submitLock.current) return;
+    submitLock.current = true;
     setSubmitting(true);
     setFieldErrors({});
     setFormError(null);
@@ -85,6 +88,7 @@ export function WithdrawalFormModal({
       setFormError(message);
       toast.error(message);
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }

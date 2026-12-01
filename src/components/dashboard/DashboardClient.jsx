@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -80,6 +80,7 @@ export function DashboardClient({
 
   const [confirmingWithdrawal, setConfirmingWithdrawal] = useState(null);
   const [confirmingBusy, setConfirmingBusy] = useState(false);
+  const confirmLock = useRef(false);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -93,7 +94,8 @@ export function DashboardClient({
   }
 
   async function handleConfirmPixPaid() {
-    if (!confirmingWithdrawal) return;
+    if (!confirmingWithdrawal || confirmLock.current) return;
+    confirmLock.current = true;
     setConfirmingBusy(true);
 
     try {
@@ -115,6 +117,7 @@ export function DashboardClient({
     } catch {
       toast.error("Erro inesperado ao confirmar saque Pix.");
     } finally {
+      confirmLock.current = false;
       setConfirmingBusy(false);
     }
   }

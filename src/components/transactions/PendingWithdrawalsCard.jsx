@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, Send } from "lucide-react";
 import { confirmWithdrawalAction } from "@/actions/transactions";
 import { Badge } from "@/components/ui/Badge";
@@ -13,6 +13,7 @@ export function PendingWithdrawalsCard({ withdrawals, onActionSuccess }) {
   const toast = useToast();
   const [confirmingTx, setConfirmingTx] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
 
   const totalPendingPix = withdrawals.reduce(
     (sum, item) => sum + Number(item.valor_saque_pix ?? 0),
@@ -20,7 +21,8 @@ export function PendingWithdrawalsCard({ withdrawals, onActionSuccess }) {
   );
 
   async function handleConfirmPixPaid() {
-    if (!confirmingTx) return;
+    if (!confirmingTx || submitLock.current) return;
+    submitLock.current = true;
     setSubmitting(true);
 
     try {
@@ -43,6 +45,7 @@ export function PendingWithdrawalsCard({ withdrawals, onActionSuccess }) {
     } catch {
       toast.error("Erro inesperado ao confirmar saque Pix.");
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }

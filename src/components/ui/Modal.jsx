@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 
 const SIZE_CLASSES = {
@@ -24,12 +24,43 @@ export function Modal({
   const titleId = useId();
   const descriptionId = useId();
 
+  const dialogRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!visible) return undefined;
 
+    const previouslyFocused = document.activeElement;
+    const FOCUSABLE =
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
     function handleKeyDown(event) {
       if (event.key === "Escape") {
-        onClose?.();
+        onCloseRef.current?.();
+        return;
+      }
+
+      // Mantém o foco do teclado dentro do modal (navegação por Tab acessível)
+      if (event.key === "Tab" && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll(FOCUSABLE)
+        );
+        if (focusable.length === 0) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     }
 
@@ -37,11 +68,25 @@ export function Modal({
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
 
+    // Foco inicial: primeiro campo do formulário ou o primeiro elemento focável
+    const focusTimer = setTimeout(() => {
+      if (!dialogRef.current) return;
+      const target =
+        dialogRef.current.querySelector(
+          "input:not([disabled]), select:not([disabled]), textarea:not([disabled])"
+        ) ?? dialogRef.current.querySelector(FOCUSABLE);
+      target?.focus();
+    }, 0);
+
     return () => {
+      clearTimeout(focusTimer);
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      if (previouslyFocused instanceof HTMLElement) {
+        previouslyFocused.focus();
+      }
     };
-  }, [visible, onClose]);
+  }, [visible]);
 
   if (!visible) {
     return null;
@@ -59,6 +104,7 @@ export function Modal({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}

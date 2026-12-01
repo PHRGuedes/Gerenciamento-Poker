@@ -257,6 +257,7 @@ export function PlayersTable({
                         type="button"
                         onClick={() => handleCopySupremaId(player.id_suprema)}
                         title="Copiar ID Suprema"
+                        aria-label={`Copiar ID Suprema ${player.id_suprema}`}
                         className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-400"
                       >
                         <span>{player.id_suprema}</span>
@@ -309,6 +310,7 @@ export function PlayersTable({
                           size="sm"
                           onClick={() => onViewDetails(player)}
                           title="Ver Extrato e WhatsApp"
+                          aria-label={`Ver extrato e WhatsApp de ${player.nick}`}
                           className="text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300"
                         >
                           <FileText className="h-4 w-4" aria-hidden="true" />
@@ -320,6 +322,7 @@ export function PlayersTable({
                           size="sm"
                           onClick={() => onEdit(player)}
                           title="Editar jogador"
+                          aria-label={`Editar jogador ${player.nick}`}
                         >
                           <Pencil className="h-4 w-4" aria-hidden="true" />
                           <span className="hidden xl:inline">Editar</span>
@@ -335,6 +338,9 @@ export function PlayersTable({
                               ? "Bloquear jogador"
                               : "Ativar jogador"
                           }
+                          aria-label={`${
+                            player.ativo ? "Bloquear" : "Ativar"
+                          } jogador ${player.nick}`}
                           className={
                             player.ativo
                               ? "text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"

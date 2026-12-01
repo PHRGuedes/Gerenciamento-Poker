@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -60,6 +60,7 @@ export function NewTransactionModal({
   const [forcarLimite, setForcarLimite] = useState(false);
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
 
   const selectedPlayer = useMemo(
     () => players.find((p) => p.id === playerId) ?? null,
@@ -124,6 +125,8 @@ export function NewTransactionModal({
       return;
     }
 
+    if (submitLock.current) return;
+    submitLock.current = true;
     setSubmitting(true);
 
     try {
@@ -179,6 +182,7 @@ export function NewTransactionModal({
       setFormError(message);
       toast.error(message);
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }
