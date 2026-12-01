@@ -1,24 +1,53 @@
-import { Users } from "lucide-react";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { AlertCircle } from "lucide-react";
+import { PlayersClient } from "@/components/players/PlayersClient";
+import { requireManager } from "@/lib/auth/require-manager";
 
-export default function JogadoresPage() {
+export const dynamic = "force-dynamic";
+
+export default async function JogadoresPage() {
+  const { supabase } = await requireManager();
+
+  const [playersResult, settingsResult] = await Promise.all([
+    supabase
+      .from("players")
+      .select(
+        "id, nome, nick, id_suprema, telefone, funcao, limite_fiado, saldo_atual, ativo, observacoes, created_at, updated_at"
+      )
+      .order("ativo", { ascending: false })
+      .order("nick", { ascending: true }),
+    supabase
+      .from("club_settings")
+      .select("id, nome_clube, id_suprema, plataforma, chave_pix")
+      .eq("id", 1)
+      .maybeSingle(),
+  ]);
+
+  if (playersResult.error) {
+    return (
+      <div
+        role="alert"
+        className="flex items-start gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 text-sm text-rose-300"
+      >
+        <AlertCircle
+          className="mt-0.5 h-5 w-5 shrink-0 text-rose-400"
+          aria-hidden="true"
+        />
+        <div>
+          <p className="font-semibold text-rose-200">
+            Não foi possível carregar a lista de jogadores.
+          </p>
+          <p className="mt-1 text-xs text-rose-300/80">
+            Verifique a conexão com o Supabase e recarregue a página.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-100">
-          Jogadores
-        </h1>
-        <p className="mt-1 text-sm text-zinc-400">
-          Cadastro de membros do Clube do Ph, limites de fiado e situação da
-          conta corrente.
-        </p>
-      </header>
-
-      <EmptyState
-        icon={Users}
-        title="Módulo de Jogadores pronto para integração"
-        description="A listagem dos jogadores cadastrados, busca por nick/ID Suprema, edição de limite de fiado e histórico individual serão implementados na próxima etapa."
-      />
-    </div>
+    <PlayersClient
+      initialPlayers={playersResult.data ?? []}
+      clubSettings={settingsResult.data ?? null}
+    />
   );
 }
