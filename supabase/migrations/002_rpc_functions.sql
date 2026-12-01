@@ -203,10 +203,7 @@ begin
 end;
 $$;
 
-revoke all on function public.registrar_movimentacao(uuid, text, numeric, text) from public, anon;
 grant execute on function public.registrar_movimentacao(uuid, text, numeric, text) to authenticated, service_role;
-
-revoke all on function public.confirmar_saque_pix(uuid) from public, anon;
 grant execute on function public.confirmar_saque_pix(uuid) to authenticated, service_role;
 
 commit;

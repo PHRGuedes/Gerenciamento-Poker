@@ -173,14 +173,12 @@ create index if not exists idx_partner_withdrawals_data_retirada
 -- -----------------------------------------------------------------------------
 -- Triggers de atualização automática de updated_at
 -- -----------------------------------------------------------------------------
-drop trigger if exists trg_club_settings_updated_at on public.club_settings;
-create trigger trg_club_settings_updated_at
+create or replace trigger trg_club_settings_updated_at
   before update on public.club_settings
   for each row
   execute function public.handle_updated_at();
 
-drop trigger if exists trg_players_updated_at on public.players;
-create trigger trg_players_updated_at
+create or replace trigger trg_players_updated_at
   before update on public.players
   for each row
   execute function public.handle_updated_at();
