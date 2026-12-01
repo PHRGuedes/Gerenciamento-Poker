@@ -104,9 +104,6 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
   }
 
   const saldo = Number(player.saldo_atual ?? 0);
-  const totalFichas = Number(player.total_fichas ?? 0);
-  const qtdEntradas = Number(player.qtd_entradas ?? 0);
-  const totalSacado = Number(player.total_sacado ?? 0);
 
   async function handleCopyStatement() {
     try {
@@ -204,52 +201,26 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
         </div>
 
         {/* Resumo financeiro individual */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-            <p className="text-xs text-zinc-500">Saldo Atual</p>
-            <p
-              className={`money mt-1 text-xl font-bold ${
-                saldo < 0
-                  ? "text-rose-400"
-                  : saldo > 0
-                    ? "text-emerald-400"
-                    : "text-zinc-200"
-              }`}
-            >
-              {formatCurrency(saldo)}
-            </p>
-            <p className="mt-1 text-[11px] text-zinc-500">
-              {saldo < 0
-                ? "Fiado em aberto"
+        <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
+          <p className="text-xs text-zinc-500">Saldo Atual</p>
+          <p
+            className={`money mt-1 text-2xl font-bold ${
+              saldo < 0
+                ? "text-rose-400"
                 : saldo > 0
-                  ? "Crédito em conta"
-                  : "Conta quitada"}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-            <p className="text-xs text-zinc-500">Qtde de Fichas</p>
-            <p className="money mt-1 text-xl font-bold text-zinc-100">
-              {formatCurrency(totalFichas)}
-            </p>
-            <p className="mt-1 text-[11px] text-zinc-500">
-              {qtdEntradas === 0
-                ? "Nenhum envio registrado"
-                : qtdEntradas === 1
-                  ? "1 envio de fichas"
-                  : `${qtdEntradas} envios de fichas`}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-            <p className="text-xs text-zinc-500">Total Cash-out / Saques</p>
-            <p className="money mt-1 text-xl font-bold text-emerald-400">
-              {formatCurrency(totalSacado)}
-            </p>
-            <p className="mt-1 text-[11px] text-zinc-500">
-              Fichas recolhidas do jogador
-            </p>
-          </div>
+                  ? "text-emerald-400"
+                  : "text-zinc-200"
+            }`}
+          >
+            {formatCurrency(saldo)}
+          </p>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            {saldo < 0
+              ? "Fiado em aberto"
+              : saldo > 0
+                ? "Crédito em conta"
+                : "Conta quitada"}
+          </p>
         </div>
 
         {player.observacoes && (

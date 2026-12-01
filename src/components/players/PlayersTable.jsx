@@ -141,35 +141,17 @@ export function PlayersTable({
                 )}
               </div>
 
-              <div className="mt-3 grid grid-cols-2 gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider text-zinc-500">
-                    Qtde de Fichas
-                  </p>
-                  <p className="money mt-0.5 text-sm font-semibold text-zinc-200">
-                    {formatCurrency(player.total_fichas ?? 0)}
-                  </p>
-                  <p className="text-[11px] text-zinc-500">
-                    {(player.qtd_entradas ?? 0) === 0
-                      ? "Sem envios"
-                      : (player.qtd_entradas ?? 0) === 1
-                        ? "1 envio"
-                        : `${player.qtd_entradas} envios`}
-                  </p>
-                </div>
-
-                <div className="text-right">
-                  <p className="text-[11px] uppercase tracking-wider text-zinc-500">
-                    Saldo Atual
-                  </p>
-                  <p
-                    className={`money mt-0.5 text-sm font-bold ${getBalanceToneClass(
-                      saldo
-                    )}`}
-                  >
-                    {formatCurrency(saldo)}
-                  </p>
-                </div>
+              <div className="mt-3 flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
+                <p className="text-[11px] uppercase tracking-wider text-zinc-500">
+                  Saldo Atual
+                </p>
+                <p
+                  className={`money text-sm font-bold ${getBalanceToneClass(
+                    saldo
+                  )}`}
+                >
+                  {formatCurrency(saldo)}
+                </p>
               </div>
 
               <div className="mt-3 grid grid-cols-2 gap-2">
@@ -231,7 +213,6 @@ export function PlayersTable({
                 <th className="px-4 py-3.5">ID Suprema</th>
                 <th className="px-4 py-3.5">Telefone</th>
                 <th className="px-4 py-3.5">Função</th>
-                <th className="px-4 py-3.5 text-right">Qtde de Fichas</th>
                 <th className="px-4 py-3.5 text-right">Saldo Atual</th>
                 <th className="px-4 py-3.5 text-center">Status</th>
                 <th className="px-5 py-3.5 text-right">Ações</th>
@@ -290,17 +271,6 @@ export function PlayersTable({
 
                     <td className="px-4 py-3.5">
                       <Badge variant={fnMeta.variant}>{fnMeta.label}</Badge>
-                    </td>
-
-                    <td className="money px-4 py-3.5 text-right font-medium text-zinc-200 whitespace-nowrap">
-                      <p>{formatCurrency(player.total_fichas ?? 0)}</p>
-                      <p className="text-[11px] font-normal text-zinc-500">
-                        {(player.qtd_entradas ?? 0) === 0
-                          ? "Sem envios"
-                          : (player.qtd_entradas ?? 0) === 1
-                            ? "1 envio"
-                            : `${player.qtd_entradas} envios`}
-                      </p>
                     </td>
 
                     <td

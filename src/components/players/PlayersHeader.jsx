@@ -26,8 +26,8 @@ export function PlayersHeader({
             Jogadores
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            CRM do Clube do Ph, acompanhamento de fichas, saldo e envio de
-            extrato via WhatsApp.
+            CRM do Clube do Ph, acompanhamento de saldo e envio de extrato via
+            WhatsApp.
           </p>
         </div>
 
