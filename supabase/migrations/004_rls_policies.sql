@@ -26,6 +26,7 @@ as $$
   );
 $$;
 
+revoke execute on function public.is_active_manager() from public, anon;
 grant execute on function public.is_active_manager() to authenticated, service_role;
 
 -- -----------------------------------------------------------------------------
