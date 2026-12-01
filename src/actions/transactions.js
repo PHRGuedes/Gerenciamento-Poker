@@ -172,7 +172,7 @@ export async function registerCashoutOrPaymentAction({
   };
 }
 
-export async function markEntryAsPaidAction(transactionId) {
+export async function markEntryAsPaidAction(transactionId, metodo = "pix") {
   const { supabase } = await requireManager();
 
   if (!transactionId) {
@@ -182,8 +182,11 @@ export async function markEntryAsPaidAction(transactionId) {
     };
   }
 
+  const normalizedMetodo = metodo === "fichas" ? "fichas" : "pix";
+
   const { data, error } = await supabase.rpc("marcar_entrada_paga", {
     p_transaction_id: transactionId,
+    p_metodo: normalizedMetodo,
   });
 
   if (error) {

@@ -34,7 +34,7 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
   const toast = useToast();
   const [activeTab, setActiveTab] = useState("pendente");
   const [search, setSearch] = useState("");
-  const [confirmingEntry, setConfirmingEntry] = useState(null);
+  const [confirmState, setConfirmState] = useState(null); // { entry, metodo: 'pix' | 'fichas' }
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
 
@@ -82,12 +82,14 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
   }, [entries, activeTab, search]);
 
   async function handleConfirmMarkPaid() {
-    if (!confirmingEntry || submitLock.current) return;
+    if (!confirmState?.entry || submitLock.current) return;
     submitLock.current = true;
     setSubmitting(true);
 
+    const { entry, metodo } = confirmState;
+
     try {
-      const result = await markEntryAsPaidAction(confirmingEntry.id);
+      const result = await markEntryAsPaidAction(entry.id, metodo);
 
       if (!result?.ok) {
         toast.error(
@@ -98,16 +100,19 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
 
       const restante = Math.max(
         0,
-        Number(confirmingEntry.valor ?? 0) -
-          Number(confirmingEntry.valor_pago_ou_abatido ?? 0)
+        Number(entry.valor ?? 0) - Number(entry.valor_pago_ou_abatido ?? 0)
       );
 
       toast.success(
-        `Entrada de ${confirmingEntry.player?.nick || "jogador"} marcada como PAGA (${formatCurrency(
-          restante
-        )}).`
+        metodo === "fichas"
+          ? `Entrada de ${entry.player?.nick || "jogador"} quitada com FICHAS (${formatCurrency(
+              restante
+            )}).`
+          : `Entrada de ${entry.player?.nick || "jogador"} marcada como PAGA (Pix — ${formatCurrency(
+              restante
+            )}).`
       );
-      setConfirmingEntry(null);
+      setConfirmState(null);
       onActionSuccess?.();
     } catch {
       toast.error("Erro inesperado ao confirmar pagamento da entrada.");
@@ -117,6 +122,8 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
     }
   }
 
+  const confirmingEntry = confirmState?.entry ?? null;
+  const confirmingMethod = confirmState?.metodo ?? "pix";
   const confirmingRemaining = confirmingEntry
     ? Math.max(
         0,
@@ -226,10 +233,14 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
             const abatido = Number(entry.valor_pago_ou_abatido ?? 0);
             const restante = Math.max(0, valor - abatido);
             const isPending = entry.status_pagamento === "pendente";
-            const badge = PAYMENT_BADGES[entry.status_pagamento] ?? {
-              label: entry.status_pagamento,
-              variant: "neutral",
-            };
+            const badge =
+              entry.status_pagamento === "pago" &&
+              entry.metodo_quitacao_card === "fichas"
+                ? { label: "PAGO (FICHAS)", variant: "warning" }
+                : (PAYMENT_BADGES[entry.status_pagamento] ?? {
+                    label: entry.status_pagamento,
+                    variant: "neutral",
+                  });
 
             return (
               <article
@@ -300,17 +311,27 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
                 </div>
 
                 {isPending && (
-                  <div className="mt-4 pt-3 border-t border-zinc-800/80">
+                  <div className="mt-4 grid grid-cols-1 gap-2 border-t border-zinc-800/80 pt-3 sm:grid-cols-2">
                     <Button
                       variant="primary"
                       size="sm"
-                      onClick={() => setConfirmingEntry(entry)}
+                      onClick={() => setConfirmState({ entry, metodo: "pix" })}
                       className="w-full"
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      <span>
-                        Marcar como Pago (Pix) — {formatCurrency(restante)}
-                      </span>
+                      <span>Pago com Pix — {formatCurrency(restante)}</span>
+                    </Button>
+
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        setConfirmState({ entry, metodo: "fichas" })
+                      }
+                      className="w-full border-amber-400/35 text-amber-300 hover:border-amber-400/60 hover:bg-amber-400/10"
+                    >
+                      <Coins className="h-4 w-4" aria-hidden="true" />
+                      <span>Pago com Fichas — {formatCurrency(restante)}</span>
                     </Button>
                   </div>
                 )}
@@ -319,7 +340,9 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
                   <p className="mt-3 border-t border-zinc-800/80 pt-2.5 text-[11px] text-zinc-500">
                     {entry.status_pagamento === "descontado_no_saque"
                       ? "Descontado em "
-                      : "Pago em "}
+                      : entry.metodo_quitacao_card === "fichas"
+                        ? "Pago com fichas em "
+                        : "Pago em "}
                     {formatDateTime(entry.pagamento_confirmado_at)}
                     {entry.confirmedByName ? ` • ${entry.confirmedByName}` : ""}
                   </p>
@@ -332,9 +355,17 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
 
       <Modal
         isOpen={Boolean(confirmingEntry)}
-        onClose={submitting ? undefined : () => setConfirmingEntry(null)}
-        title="Confirmar pagamento via Pix"
-        description="Esta ação quitará o card pendente e somará o valor de volta ao saldo do jogador."
+        onClose={submitting ? undefined : () => setConfirmState(null)}
+        title={
+          confirmingMethod === "fichas"
+            ? "Confirmar pagamento com Fichas"
+            : "Confirmar pagamento com Pix"
+        }
+        description={
+          confirmingMethod === "fichas"
+            ? "Quita a dívida do jogador no saldo sem somar dinheiro ao caixa Pix (devolução em fichas)."
+            : "Quita o card pendente, soma o valor ao caixa real (Pix) e ao saldo do jogador."
+        }
         size="sm"
         footer={
           <>
@@ -342,7 +373,7 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
               variant="secondary"
               size="md"
               disabled={submitting}
-              onClick={() => setConfirmingEntry(null)}
+              onClick={() => setConfirmState(null)}
             >
               Cancelar
             </Button>
@@ -352,14 +383,16 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
               loading={submitting}
               onClick={handleConfirmMarkPaid}
             >
-              Confirmar Pix Recebido
+              {confirmingMethod === "fichas"
+                ? "Confirmar Pago com Fichas"
+                : "Confirmar Pago com Pix"}
             </Button>
           </>
         }
       >
         {confirmingEntry && (
           <div className="space-y-3 text-sm">
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 space-y-2">
+            <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
               <div className="flex justify-between gap-2">
                 <span className="text-zinc-400">Jogador:</span>
                 <span className="font-semibold text-zinc-100">
@@ -374,8 +407,18 @@ export function SentChipsCardsSection({ entries, onActionSuccess }) {
                 </span>
               </div>
               <div className="flex justify-between gap-2 border-t border-zinc-800 pt-2">
-                <span className="text-zinc-400">Valor Pix a confirmar:</span>
-                <span className="money text-base font-bold text-emerald-400">
+                <span className="text-zinc-400">
+                  {confirmingMethod === "fichas"
+                    ? "Valor quitado com Fichas:"
+                    : "Valor Pix a confirmar:"}
+                </span>
+                <span
+                  className={`money text-base font-bold ${
+                    confirmingMethod === "fichas"
+                      ? "text-amber-400"
+                      : "text-emerald-400"
+                  }`}
+                >
                   {formatCurrency(confirmingRemaining)}
                 </span>
               </div>

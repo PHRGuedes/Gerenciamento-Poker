@@ -238,7 +238,11 @@ export function TransactionsTable({
                 variant: "neutral",
               };
               const payMeta =
-                PAYMENT_META[tx.status_pagamento] ?? PAYMENT_META.nao_aplicavel;
+                tx.status_pagamento === "pago" &&
+                tx.metodo_quitacao_card === "fichas"
+                  ? { label: "Pago (Fichas)", variant: "warning" }
+                  : (PAYMENT_META[tx.status_pagamento] ??
+                    PAYMENT_META.nao_aplicavel);
               const withdrawMeta =
                 WITHDRAWAL_META[tx.status_saque] ??
                 WITHDRAWAL_META.nao_aplicavel;
@@ -365,8 +369,11 @@ export function TransactionsTable({
                       variant: "neutral",
                     };
                     const payMeta =
-                      PAYMENT_META[tx.status_pagamento] ??
-                      PAYMENT_META.nao_aplicavel;
+                      tx.status_pagamento === "pago" &&
+                      tx.metodo_quitacao_card === "fichas"
+                        ? { label: "Pago (Fichas)", variant: "warning" }
+                        : (PAYMENT_META[tx.status_pagamento] ??
+                          PAYMENT_META.nao_aplicavel);
                     const withdrawMeta =
                       WITHDRAWAL_META[tx.status_saque] ??
                       WITHDRAWAL_META.nao_aplicavel;
