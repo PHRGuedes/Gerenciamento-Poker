@@ -12,7 +12,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: "Clube do Ph — Gestão Administrativa",
+  title: "Clube do Ph — Painel do Gestor",
   description:
     "Sistema administrativo do Clube do Ph na plataforma Suprema (ID 66724).",
 };
@@ -23,7 +23,7 @@ export default function RootLayout({ children }) {
       lang="pt-BR"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-950 text-slate-100">
+      <body className="min-h-full flex flex-col bg-zinc-950 text-zinc-100">
         {children}
       </body>
     </html>
