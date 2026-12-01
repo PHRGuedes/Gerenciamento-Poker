@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDownLeft, ArrowUpRight, Coins } from "lucide-react";
 import { NewTransactionModal } from "@/components/transactions/NewTransactionModal";
@@ -23,28 +23,44 @@ export function TransactionsClient({
   const [modalTab, setModalTab] = useState("enviar_fichas");
   const [modalKey, setModalKey] = useState(0);
 
-  const pendingCards = sentChipEntries.filter(
-    (entry) => entry.status_pagamento === "pendente"
-  );
-
-  const totalUnpaidAmount = pendingCards.reduce(
-    (sum, entry) =>
-      sum +
-      Math.max(
-        0,
-        Number(entry.valor ?? 0) - Number(entry.valor_pago_ou_abatido ?? 0)
+  const pendingCards = useMemo(
+    () =>
+      sentChipEntries.filter(
+        (entry) => entry.status_pagamento === "pendente"
       ),
-    0
+    [sentChipEntries]
   );
 
-  const totalPendingWithdrawals = pendingWithdrawals.reduce(
-    (sum, tx) => sum + Number(tx.valor_saque_pix ?? 0),
-    0
+  const totalUnpaidAmount = useMemo(
+    () =>
+      pendingCards.reduce(
+        (sum, entry) =>
+          sum +
+          Math.max(
+            0,
+            Number(entry.valor ?? 0) - Number(entry.valor_pago_ou_abatido ?? 0)
+          ),
+        0
+      ),
+    [pendingCards]
   );
 
-  const totalPixReceived = allTransactions.reduce(
-    (sum, tx) => sum + Number(tx.valor_recebido_pix ?? 0),
-    0
+  const totalPendingWithdrawals = useMemo(
+    () =>
+      pendingWithdrawals.reduce(
+        (sum, tx) => sum + Number(tx.valor_saque_pix ?? 0),
+        0
+      ),
+    [pendingWithdrawals]
+  );
+
+  const totalPixReceived = useMemo(
+    () =>
+      allTransactions.reduce(
+        (sum, tx) => sum + Number(tx.valor_recebido_pix ?? 0),
+        0
+      ),
+    [allTransactions]
   );
 
   function openModal(tab) {
@@ -163,6 +179,7 @@ export function TransactionsClient({
       <TransactionsTable
         transactions={allTransactions}
         players={allPlayers}
+        onActionSuccess={handleRefresh}
       />
 
       <NewTransactionModal

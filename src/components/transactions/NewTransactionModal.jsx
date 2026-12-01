@@ -6,9 +6,12 @@ import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  Banknote,
   CheckCircle2,
   Coins,
   CreditCard,
+  Scissors,
+  Wallet,
 } from "lucide-react";
 import {
   registerCashoutOrPaymentAction,
@@ -18,7 +21,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
-import { Select } from "@/components/ui/Select";
+import { PlayerSearchCombobox } from "@/components/ui/PlayerSearchCombobox";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/ToastProvider";
 import { formatCurrency, formatDateTime } from "@/lib/utils/formatters";
@@ -55,8 +58,10 @@ export function NewTransactionModal({
   const [activeTab, setActiveTab] = useState(initialTab);
   const [playerId, setPlayerId] = useState("");
   const [valor, setValor] = useState("");
+  const [paymentMode, setPaymentMode] = useState("pago"); // 'pago' | 'parcial' | 'fiado'
+  const [valorPagoParcial, setValorPagoParcial] = useState("");
+  const [gerarSaquePix, setGerarSaquePix] = useState(true);
   const [observacoes, setObservacoes] = useState("");
-  const [pago, setPago] = useState(true);
   const [forcarLimite, setForcarLimite] = useState(false);
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -78,25 +83,36 @@ export function NewTransactionModal({
   }, [pendingEntries, playerId]);
 
   const numericValor = parseAmountInput(valor);
+  const numericValorPago =
+    paymentMode === "pago"
+      ? numericValor
+      : paymentMode === "parcial"
+        ? parseAmountInput(valorPagoParcial)
+        : 0;
+  const fiadoRestante = Math.max(
+    0,
+    Math.round((numericValor - numericValorPago) * 100) / 100
+  );
+
   const saldoAtual = Number(selectedPlayer?.saldo_atual ?? 0);
   const limiteFiado = Number(selectedPlayer?.limite_fiado ?? 0);
   const dividaAtual = Math.max(0, -saldoAtual);
 
-  // Checa se Enviar Fichas (Não Pago) ultrapassa o limite de fiado do jogador
   const exceedsCreditLimit =
     activeTab === "enviar_fichas" &&
     Boolean(selectedPlayer) &&
-    !pago &&
-    numericValor > 0 &&
-    saldoAtual - numericValor < -limiteFiado;
+    paymentMode !== "pago" &&
+    fiadoRestante > 0 &&
+    saldoAtual - fiadoRestante < -limiteFiado;
 
-  // Prévia em tempo real para Saque / Cash-out
   const cashoutPreview = useMemo(() => {
     const bruto = Math.max(0, numericValor);
     const desconto = Math.min(bruto, dividaAtual);
-    const pixLiquido = Math.max(0, Math.round((bruto - desconto) * 100) / 100);
-    return { bruto, desconto, pixLiquido };
-  }, [numericValor, dividaAtual]);
+    const sobra = Math.max(0, Math.round((bruto - desconto) * 100) / 100);
+    const pixLiquido = gerarSaquePix ? sobra : 0;
+    const creditoMantido = gerarSaquePix ? 0 : sobra;
+    return { bruto, desconto, pixLiquido, creditoMantido };
+  }, [numericValor, dividaAtual, gerarSaquePix]);
 
   function handleTabSwitch(tabKey) {
     setActiveTab(tabKey);
@@ -118,6 +134,15 @@ export function NewTransactionModal({
       return;
     }
 
+    if (activeTab === "enviar_fichas" && paymentMode === "parcial") {
+      if (numericValorPago <= 0 || numericValorPago >= numericValor) {
+        setFormError(
+          "No pagamento parcial, o valor já pago deve ser maior que zero e menor que o total das fichas."
+        );
+        return;
+      }
+    }
+
     if (exceedsCreditLimit && !forcarLimite) {
       setFormError(
         "O valor ultrapassa o limite de fiado. Marque a autorização do gestor para prosseguir."
@@ -136,7 +161,8 @@ export function NewTransactionModal({
         result = await sendChipsAction({
           player_id: playerId,
           valor: numericValor,
-          pago,
+          pago: paymentMode === "pago",
+          valor_pago: paymentMode === "parcial" ? numericValorPago : 0,
           observacoes,
           forcar_limite: forcarLimite,
         });
@@ -145,6 +171,7 @@ export function NewTransactionModal({
           player_id: playerId,
           tipo: activeTab,
           valor: numericValor,
+          gerar_saque_pix: activeTab === "cashout" ? gerarSaquePix : true,
           observacoes,
         });
       }
@@ -158,17 +185,33 @@ export function NewTransactionModal({
       }
 
       if (activeTab === "enviar_fichas") {
-        toast.success(
-          pago
-            ? `Envio de ${formatCurrency(numericValor)} para ${selectedPlayer?.nick} registrado como PAGO (Pix).`
-            : `Envio de ${formatCurrency(numericValor)} para ${selectedPlayer?.nick} registrado como NÃO PAGO.`
-        );
+        if (paymentMode === "pago") {
+          toast.success(
+            `Envio de ${formatCurrency(numericValor)} para ${selectedPlayer?.nick} registrado como PAGO (Pix).`
+          );
+        } else if (paymentMode === "parcial") {
+          toast.success(
+            `Envio de ${formatCurrency(numericValor)} para ${selectedPlayer?.nick}: ${formatCurrency(numericValorPago)} pago (Pix) e ${formatCurrency(fiadoRestante)} pendente.`
+          );
+        } else {
+          toast.success(
+            `Envio de ${formatCurrency(numericValor)} para ${selectedPlayer?.nick} registrado como NÃO PAGO.`
+          );
+        }
       } else if (activeTab === "cashout") {
-        toast.success(
-          cashoutPreview.pixLiquido > 0
-            ? `Saque registrado! Pix líquido pendente: ${formatCurrency(cashoutPreview.pixLiquido)}.`
-            : `Saque de ${formatCurrency(numericValor)} registrado e abatido integralmente das entradas não pagas.`
-        );
+        if (!gerarSaquePix) {
+          toast.success(
+            cashoutPreview.creditoMantido > 0
+              ? `Fichas removidas! Dívida abatida e ${formatCurrency(cashoutPreview.creditoMantido)} mantido como crédito para ${selectedPlayer?.nick}.`
+              : `Fichas de ${formatCurrency(numericValor)} removidas e abatidas do fiado.`
+          );
+        } else {
+          toast.success(
+            cashoutPreview.pixLiquido > 0
+              ? `Saque registrado! Pix líquido pendente: ${formatCurrency(cashoutPreview.pixLiquido)}.`
+              : `Saque de ${formatCurrency(numericValor)} registrado e abatido integralmente das entradas não pagas.`
+          );
+        }
       } else {
         toast.success(
           `Quitação de ${formatCurrency(numericValor)} registrada para ${selectedPlayer?.nick}.`
@@ -187,22 +230,12 @@ export function NewTransactionModal({
     }
   }
 
-  const playerOptions = players.map((p) => {
-    const saldo = Number(p.saldo_atual ?? 0);
-    const suffix =
-      saldo < 0 ? ` — Deve ${formatCurrency(Math.abs(saldo))}` : "";
-    return {
-      value: p.id,
-      label: `${p.nick} (${p.nome} • ID ${p.id_suprema})${suffix}`,
-    };
-  });
-
   return (
     <Modal
       isOpen={isOpen}
       onClose={submitting ? undefined : onClose}
       title="Nova Movimentação de Caixa"
-      description="Registre envios de fichas, saques (com desconto automático) ou quitação avulsa."
+      description="Registre envios de fichas (pago, parcial ou fiado), saques ou remoção de fichas."
       size="lg"
       footer={
         <>
@@ -222,11 +255,15 @@ export function NewTransactionModal({
             loading={submitting}
           >
             {activeTab === "enviar_fichas"
-              ? pago
+              ? paymentMode === "pago"
                 ? "Registrar Fichas (Pago)"
-                : "Registrar Fichas (Não Pago)"
+                : paymentMode === "parcial"
+                  ? "Registrar Fichas (Parcial)"
+                  : "Registrar Fichas (Não Pago)"
               : activeTab === "cashout"
-                ? "Confirmar Saque / Cash-out"
+                ? gerarSaquePix
+                  ? "Confirmar Saque / Cash-out"
+                  : "Remover Fichas (Sem Pix)"
                 : "Registrar Quitação Pix"}
           </Button>
         </>
@@ -251,9 +288,9 @@ export function NewTransactionModal({
                 aria-selected={active}
                 disabled={submitting}
                 onClick={() => handleTabSwitch(tab.key)}
-                className={`flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${
+                className={`flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors ${
                   active
-                    ? "bg-emerald-500 text-zinc-950 shadow-sm"
+                    ? "bg-emerald-500 text-zinc-950"
                     : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
                 }`}
               >
@@ -282,19 +319,18 @@ export function NewTransactionModal({
             </div>
           )}
 
-          <Select
-            label="Jogador *"
-            name="player_id"
+          {/* Busca rápida por nick, nome ou ID Suprema */}
+          <PlayerSearchCombobox
+            label="Jogador"
             required
-            placeholder="Selecione um jogador ativo..."
-            options={playerOptions}
+            players={players}
             value={playerId}
-            onChange={(event) => {
-              setPlayerId(event.target.value);
+            disabled={submitting}
+            onChange={(id) => {
+              setPlayerId(id);
               setForcarLimite(false);
               setFormError(null);
             }}
-            disabled={submitting}
           />
 
           {/* Resumo rápido do jogador selecionado */}
@@ -336,37 +372,40 @@ export function NewTransactionModal({
             </div>
           )}
 
-          {/* ABA 1: Controle explícito Pago / Não Pago */}
+          {/* ABA 1: Controle explícito Pago / Parcial / Não Pago */}
           {activeTab === "enviar_fichas" && (
-            <fieldset className="space-y-2">
+            <fieldset className="space-y-2.5">
               <legend className="text-sm font-medium text-zinc-300">
                 Esta entrada já foi paga via Pix? *
               </legend>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={() => {
-                    setPago(true);
+                    setPaymentMode("pago");
+                    setValorPagoParcial("");
                     setForcarLimite(false);
                     setFormError(null);
                   }}
-                  className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 text-left transition ${
-                    pago
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                    paymentMode === "pago"
                       ? "border-emerald-500 bg-emerald-500/10 text-zinc-100 ring-1 ring-emerald-500/30"
                       : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
                   }`}
                 >
                   <CheckCircle2
-                    className={`h-5 w-5 shrink-0 ${
-                      pago ? "text-emerald-400" : "text-zinc-600"
+                    className={`h-4 w-4 shrink-0 ${
+                      paymentMode === "pago"
+                        ? "text-emerald-400"
+                        : "text-zinc-600"
                     }`}
                     aria-hidden="true"
                   />
                   <div>
-                    <p className="text-sm font-semibold">Sim — Pago (Pix)</p>
-                    <p className="text-xs text-zinc-400">
-                      Caiu no Pix agora. Não gera dívida.
+                    <p className="text-xs font-semibold">Sim — Pago (Pix)</p>
+                    <p className="text-[11px] text-zinc-400">
+                      Pago integralmente
                     </p>
                   </div>
                 </button>
@@ -375,27 +414,58 @@ export function NewTransactionModal({
                   type="button"
                   disabled={submitting}
                   onClick={() => {
-                    setPago(false);
+                    setPaymentMode("parcial");
+                    setForcarLimite(false);
                     setFormError(null);
                   }}
-                  className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 text-left transition ${
-                    !pago
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                    paymentMode === "parcial"
+                      ? "border-amber-400 bg-amber-400/10 text-zinc-100 ring-1 ring-amber-400/30"
+                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                  }`}
+                >
+                  <Wallet
+                    className={`h-4 w-4 shrink-0 ${
+                      paymentMode === "parcial"
+                        ? "text-amber-400"
+                        : "text-zinc-600"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="text-xs font-semibold">Pago Parcial</p>
+                    <p className="text-[11px] text-zinc-400">
+                      Pagou uma parte
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setPaymentMode("fiado");
+                    setValorPagoParcial("");
+                    setFormError(null);
+                  }}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                    paymentMode === "fiado"
                       ? "border-rose-500 bg-rose-500/10 text-zinc-100 ring-1 ring-rose-500/30"
                       : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
                   }`}
                 >
                   <CreditCard
-                    className={`h-5 w-5 shrink-0 ${
-                      !pago ? "text-rose-400" : "text-zinc-600"
+                    className={`h-4 w-4 shrink-0 ${
+                      paymentMode === "fiado"
+                        ? "text-rose-400"
+                        : "text-zinc-600"
                     }`}
                     aria-hidden="true"
                   />
                   <div>
-                    <p className="text-sm font-semibold">
-                      Não — Pendente / Descontar depois
-                    </p>
-                    <p className="text-xs text-zinc-400">
-                      Cria card NÃO PAGO e abate no saque.
+                    <p className="text-xs font-semibold">Não — Fiado</p>
+                    <p className="text-[11px] text-zinc-400">
+                      Descontar depois
                     </p>
                   </div>
                 </button>
@@ -403,98 +473,207 @@ export function NewTransactionModal({
             </fieldset>
           )}
 
-          {/* ABA 2: Lista de cards NÃO PAGOS do jogador no Saque / Cash-out */}
-          {activeTab === "cashout" && selectedPlayer && (
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                  Entradas marcadas como NÃO PAGAS deste jogador
-                </p>
-                {playerPendingEntries.length === 0 ? (
-                  <Badge variant="success">
-                    Nenhuma entrada pendente — saque integral
-                  </Badge>
-                ) : (
-                  <Badge variant="danger">
-                    {playerPendingEntries.length} card(s) a descontar
-                  </Badge>
-                )}
-              </div>
+          {/* ABA 2: Lista de cards NÃO PAGOS + Modo Saque Pix vs Apenas Remover Fichas */}
+          {activeTab === "cashout" && (
+            <div className="space-y-3">
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium text-zinc-300">
+                  O que fazer com o saldo restante das fichas? *
+                </legend>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setGerarSaquePix(true)}
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                      gerarSaquePix
+                        ? "border-amber-400 bg-amber-400/10 text-zinc-100 ring-1 ring-amber-400/30"
+                        : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                    }`}
+                  >
+                    <Banknote
+                      className={`h-4 w-4 shrink-0 ${
+                        gerarSaquePix ? "text-amber-400" : "text-zinc-600"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <p className="text-xs font-semibold">Gerar Saque Pix</p>
+                      <p className="text-[11px] text-zinc-400">
+                        Abate dívidas e envia o líquido para fila de Pix.
+                      </p>
+                    </div>
+                  </button>
 
-              {playerPendingEntries.length > 0 && (
-                <div className="max-h-40 divide-y divide-zinc-800/80 overflow-y-auto rounded-xl border border-rose-500/30 bg-rose-500/5">
-                  {playerPendingEntries.map((entry) => {
-                    const restante = Math.max(
-                      0,
-                      Number(entry.valor ?? 0) -
-                        Number(entry.valor_pago_ou_abatido ?? 0)
-                    );
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setGerarSaquePix(false)}
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                      !gerarSaquePix
+                        ? "border-emerald-500 bg-emerald-500/10 text-zinc-100 ring-1 ring-emerald-500/30"
+                        : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                    }`}
+                  >
+                    <Scissors
+                      className={`h-4 w-4 shrink-0 ${
+                        !gerarSaquePix ? "text-emerald-400" : "text-zinc-600"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <p className="text-xs font-semibold">
+                        Apenas Remover Fichas
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        Abate dívidas e mantém sobra como crédito (sem Pix).
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              </fieldset>
 
-                    return (
-                      <div
-                        key={entry.id}
-                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
-                      >
-                        <div>
-                          <p className="font-semibold text-zinc-200">
-                            Envio em {formatDateTime(entry.created_at)}
-                          </p>
-                          {entry.observacoes && (
-                            <p className="text-zinc-400">{entry.observacoes}</p>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          <Badge variant="danger">NÃO PAGO</Badge>
-                          <p className="money mt-1 font-bold text-rose-400">
-                            {formatCurrency(restante)}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
+              {selectedPlayer && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                      Entradas marcadas como NÃO PAGAS deste jogador
+                    </p>
+                    {playerPendingEntries.length === 0 ? (
+                      <Badge variant="success">Nenhuma entrada pendente</Badge>
+                    ) : (
+                      <Badge variant="danger">
+                        {playerPendingEntries.length} card(s) a descontar
+                      </Badge>
+                    )}
+                  </div>
+
+                  {playerPendingEntries.length > 0 && (
+                    <div className="max-h-36 divide-y divide-zinc-800/80 overflow-y-auto rounded-xl border border-rose-500/30 bg-rose-500/5">
+                      {playerPendingEntries.map((entry) => {
+                        const restante = Math.max(
+                          0,
+                          Number(entry.valor ?? 0) -
+                            Number(entry.valor_pago_ou_abatido ?? 0)
+                        );
+
+                        return (
+                          <div
+                            key={entry.id}
+                            className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs"
+                          >
+                            <div>
+                              <p className="font-semibold text-zinc-200">
+                                Envio em {formatDateTime(entry.created_at)}
+                              </p>
+                              {entry.observacoes && (
+                                <p className="text-zinc-400">
+                                  {entry.observacoes}
+                                </p>
+                              )}
+                            </div>
+                            <div className="text-right">
+                              <Badge variant="danger">NÃO PAGO</Badge>
+                              <p className="money mt-1 font-bold text-rose-400">
+                                {formatCurrency(restante)}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <div className="flex items-end gap-2">
+          {/* Campo de Valor Principal + Valor Parcial */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div
+              className={
+                activeTab === "enviar_fichas" && paymentMode === "parcial"
+                  ? ""
+                  : "sm:col-span-2"
+              }
+            >
+              <div className="flex items-end gap-2">
+                <Input
+                  label={
+                    activeTab === "enviar_fichas"
+                      ? "Valor total das fichas (R$) *"
+                      : activeTab === "cashout"
+                        ? "Valor das fichas recolhidas (R$) *"
+                        : "Valor pago via Pix (R$) *"
+                  }
+                  name="valor"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  inputClassName="money text-base font-semibold"
+                  placeholder="0.00"
+                  value={valor}
+                  onChange={(event) => {
+                    setValor(event.target.value);
+                    setFormError(null);
+                  }}
+                  disabled={submitting}
+                />
+
+                {activeTab === "pagamento_fiado" && dividaAtual > 0 && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    onClick={() => setValor(String(dividaAtual.toFixed(2)))}
+                    className="h-11 shrink-0"
+                  >
+                    Quitar {formatCurrency(dividaAtual)}
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {activeTab === "enviar_fichas" && paymentMode === "parcial" && (
               <Input
-                label={
-                  activeTab === "enviar_fichas"
-                    ? "Valor das fichas enviadas (R$) *"
-                    : activeTab === "cashout"
-                      ? "Valor das fichas recolhidas (R$) *"
-                      : "Valor pago via Pix (R$) *"
-                }
-                name="valor"
+                label="Valor já pago via Pix (R$) *"
+                name="valor_pago_parcial"
                 type="number"
                 min="0.01"
                 step="0.01"
                 required
                 inputClassName="money text-base font-semibold"
                 placeholder="0.00"
-                value={valor}
+                value={valorPagoParcial}
                 onChange={(event) => {
-                  setValor(event.target.value);
+                  setValorPagoParcial(event.target.value);
                   setFormError(null);
                 }}
                 disabled={submitting}
               />
-
-              {activeTab === "pagamento_fiado" && dividaAtual > 0 && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="md"
-                  onClick={() => setValor(String(dividaAtual.toFixed(2)))}
-                  className="h-11 shrink-0"
-                >
-                  Quitar {formatCurrency(dividaAtual)}
-                </Button>
-              )}
-            </div>
+            )}
           </div>
+
+          {/* Resumo de Pagamento Parcial */}
+          {activeTab === "enviar_fichas" &&
+            paymentMode === "parcial" &&
+            numericValor > 0 && (
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-xs">
+                <div>
+                  <p className="text-zinc-400">Pago agora (Pix)</p>
+                  <p className="money mt-0.5 text-sm font-bold text-emerald-400">
+                    {formatCurrency(numericValorPago)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-zinc-400">Fica pendente (Fiado)</p>
+                  <p className="money mt-0.5 text-sm font-bold text-rose-400">
+                    {formatCurrency(fiadoRestante)}
+                  </p>
+                </div>
+              </div>
+            )}
 
           {/* Aviso âmbar + override do gestor quando excede limite de fiado */}
           {exceedsCreditLimit && (
@@ -512,7 +691,7 @@ export function NewTransactionModal({
                     Limite configurado: {formatCurrency(limiteFiado)} • Novo
                     saldo projetado:{" "}
                     <strong className="money">
-                      {formatCurrency(saldoAtual - numericValor)}
+                      {formatCurrency(saldoAtual - fiadoRestante)}
                     </strong>
                     .
                   </p>
@@ -538,9 +717,11 @@ export function NewTransactionModal({
 
           {/* Prévia em tempo real do cálculo de Saque / Cash-out */}
           {activeTab === "cashout" && selectedPlayer && numericValor > 0 && (
-            <div className="rounded-xl border border-emerald-500/30 bg-zinc-950 p-4 space-y-2.5">
+            <div className="space-y-2.5 rounded-xl border border-emerald-500/30 bg-zinc-950 p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                Prévia automática do Saque
+                {gerarSaquePix
+                  ? "Prévia automática do Saque"
+                  : "Prévia da Remoção de Fichas"}
               </p>
 
               <div className="space-y-1.5 text-sm">
@@ -569,18 +750,31 @@ export function NewTransactionModal({
                 </div>
 
                 <div className="flex items-center justify-between gap-2 border-t border-zinc-800 pt-2">
-                  <span className="font-semibold text-zinc-200">
-                    Pix líquido a transferir:
-                  </span>
-                  <span
-                    className={`money text-lg font-bold ${
-                      cashoutPreview.pixLiquido > 0
-                        ? "text-amber-400"
-                        : "text-emerald-400"
-                    }`}
-                  >
-                    {formatCurrency(cashoutPreview.pixLiquido)}
-                  </span>
+                  {gerarSaquePix ? (
+                    <>
+                      <span className="font-semibold text-zinc-200">
+                        Pix líquido a transferir:
+                      </span>
+                      <span
+                        className={`money text-lg font-bold ${
+                          cashoutPreview.pixLiquido > 0
+                            ? "text-amber-400"
+                            : "text-emerald-400"
+                        }`}
+                      >
+                        {formatCurrency(cashoutPreview.pixLiquido)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-semibold text-zinc-200">
+                        Crédito mantido no clube (sem Pix):
+                      </span>
+                      <span className="money text-lg font-bold text-emerald-400">
+                        {formatCurrency(cashoutPreview.creditoMantido)}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -594,7 +788,7 @@ export function NewTransactionModal({
               activeTab === "enviar_fichas"
                 ? "Ex.: Rebuy mesa Texas 0,50/1"
                 : activeTab === "cashout"
-                  ? "Ex.: Saque fim de sessão"
+                  ? "Ex.: Saque fim de sessão ou fichas removidas"
                   : "Ex.: Pix recebido no Nubank"
             }
             value={observacoes}

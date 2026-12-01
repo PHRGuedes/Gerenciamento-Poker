@@ -37,6 +37,7 @@ export async function sendChipsAction({
   player_id,
   valor,
   pago,
+  valor_pago = 0,
   observacoes = "",
   forcar_limite = false,
 }) {
@@ -64,7 +65,27 @@ export async function sendChipsAction({
     };
   }
 
-  const tipo = pago ? "buyin_pix" : "buyin_fiado";
+  const parsedPaid =
+    valor_pago === 0 || valor_pago === "" || valor_pago === null || valor_pago === undefined
+      ? 0
+      : parsePositiveAmount(valor_pago);
+
+  if (Number.isNaN(parsedPaid) || parsedPaid < 0) {
+    return {
+      ok: false,
+      error: "O valor já pago deve ser igual ou maior que zero.",
+    };
+  }
+
+  if (!pago && parsedPaid > parsedValue) {
+    return {
+      ok: false,
+      error: "O valor já pago não pode ser maior que o total de fichas enviadas.",
+    };
+  }
+
+  const isFullyPaid = pago || parsedPaid >= parsedValue;
+  const tipo = isFullyPaid ? "buyin_pix" : "buyin_fiado";
 
   const { data, error } = await supabase.rpc("registrar_movimentacao", {
     p_player_id: player_id,
@@ -72,6 +93,8 @@ export async function sendChipsAction({
     p_valor: parsedValue,
     p_observacoes: String(observacoes ?? "").trim() || null,
     p_forcar_limite: Boolean(forcar_limite),
+    p_valor_pago: isFullyPaid ? 0 : parsedPaid,
+    p_gerar_saque_pix: true,
   });
 
   if (error) {
@@ -95,6 +118,7 @@ export async function registerCashoutOrPaymentAction({
   player_id,
   tipo,
   valor,
+  gerar_saque_pix = true,
   observacoes = "",
 }) {
   const { supabase } = await requireManager();
@@ -127,6 +151,8 @@ export async function registerCashoutOrPaymentAction({
     p_valor: parsedValue,
     p_observacoes: String(observacoes ?? "").trim() || null,
     p_forcar_limite: false,
+    p_valor_pago: 0,
+    p_gerar_saque_pix: tipo === "cashout" ? Boolean(gerar_saque_pix) : true,
   });
 
   if (error) {
@@ -206,4 +232,131 @@ export async function confirmWithdrawalAction(transactionId) {
     ok: true,
     data,
   };
+}
+
+export async function editTransactionAction({
+  transaction_id,
+  player_id,
+  tipo,
+  valor,
+  valor_pago = 0,
+  gerar_saque_pix = true,
+  observacoes = "",
+}) {
+  const { supabase } = await requireManager();
+
+  if (!transaction_id || !player_id) {
+    return {
+      ok: false,
+      error: "Lançamento ou jogador inválido para edição.",
+    };
+  }
+
+  const parsedValue = parsePositiveAmount(valor);
+  if (Number.isNaN(parsedValue) || parsedValue <= 0) {
+    return {
+      ok: false,
+      error: "Informe um valor maior que zero.",
+    };
+  }
+
+  const parsedPaid =
+    valor_pago === 0 || valor_pago === "" || valor_pago === null || valor_pago === undefined
+      ? 0
+      : parsePositiveAmount(valor_pago);
+
+  if (Number.isNaN(parsedPaid) || parsedPaid < 0) {
+    return {
+      ok: false,
+      error: "O valor já pago deve ser igual ou maior que zero.",
+    };
+  }
+
+  if (tipo === "buyin_fiado" && parsedPaid >= parsedValue) {
+    return {
+      ok: false,
+      error: "Em lançamento fiado/parcial, o valor já pago deve ser menor que o total.",
+    };
+  }
+
+  const { data, error } = await supabase.rpc("editar_movimentacao", {
+    p_transaction_id: transaction_id,
+    p_player_id: player_id,
+    p_tipo: tipo,
+    p_valor: parsedValue,
+    p_valor_pago: tipo === "buyin_fiado" ? parsedPaid : 0,
+    p_gerar_saque_pix: tipo === "cashout" ? Boolean(gerar_saque_pix) : true,
+    p_observacoes: String(observacoes ?? "").trim() || null,
+  });
+
+  if (error) {
+    return {
+      ok: false,
+      error:
+        error.message ||
+        "Não foi possível editar o lançamento. Tente novamente.",
+    };
+  }
+
+  revalidateFinanceRoutes();
+
+  return {
+    ok: true,
+    data,
+  };
+}
+
+export async function deleteTransactionAction(transactionId) {
+  const { supabase } = await requireManager();
+
+  if (!transactionId) {
+    return {
+      ok: false,
+      error: "Lançamento inválido para exclusão.",
+    };
+  }
+
+  const { data: tx, error: fetchError } = await supabase
+    .from("transactions")
+    .select("id, player_id")
+    .eq("id", transactionId)
+    .single();
+
+  if (fetchError || !tx) {
+    return {
+      ok: false,
+      error: "Lançamento não encontrado ou já excluído.",
+    };
+  }
+
+  const { error: deleteError } = await supabase
+    .from("transactions")
+    .delete()
+    .eq("id", transactionId);
+
+  if (deleteError) {
+    return {
+      ok: false,
+      error:
+        deleteError.message ||
+        "Não foi possível excluir o lançamento. Tente novamente.",
+    };
+  }
+
+  const { error: recalcError } = await supabase.rpc("recalcular_jogador", {
+    p_player_id: tx.player_id,
+  });
+
+  if (recalcError) {
+    return {
+      ok: false,
+      error:
+        recalcError.message ||
+        "Lançamento removido, mas houve erro ao recalcular o saldo do jogador.",
+    };
+  }
+
+  revalidateFinanceRoutes();
+
+  return { ok: true };
 }

@@ -1,11 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { BookOpen, RotateCcw } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { BookOpen, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { deleteTransactionAction } from "@/actions/transactions";
+import { EditTransactionModal } from "@/components/transactions/EditTransactionModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
+import { useToast } from "@/components/ui/ToastProvider";
 import { formatCurrency, formatDateTime } from "@/lib/utils/formatters";
 
 const TYPE_META = {
@@ -29,11 +33,25 @@ const WITHDRAWAL_META = {
   nao_aplicavel: { label: "—", variant: "neutral" },
 };
 
-export function TransactionsTable({ transactions, players }) {
+const PAGE_SIZE = 50;
+
+export function TransactionsTable({
+  transactions,
+  players,
+  onActionSuccess,
+}) {
+  const toast = useToast();
   const [playerFilter, setPlayerFilter] = useState("todos");
   const [typeFilter, setTypeFilter] = useState("todos");
   const [paymentFilter, setPaymentFilter] = useState("todos");
   const [withdrawalFilter, setWithdrawalFilter] = useState("todos");
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  const [editingTx, setEditingTx] = useState(null);
+  const [editModalKey, setEditModalKey] = useState(0);
+  const [deletingTx, setDeletingTx] = useState(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const deleteLock = useRef(false);
 
   const hasFilters =
     playerFilter !== "todos" ||
@@ -59,17 +77,54 @@ export function TransactionsTable({ transactions, players }) {
     });
   }, [transactions, playerFilter, typeFilter, paymentFilter, withdrawalFilter]);
 
+  const visibleTransactions = useMemo(
+    () => filteredTransactions.slice(0, visibleCount),
+    [filteredTransactions, visibleCount]
+  );
+
+  const playerOptions = useMemo(
+    () => [
+      { value: "todos", label: "Todos os jogadores" },
+      ...players.map((p) => ({ value: p.id, label: `${p.nick} (${p.nome})` })),
+    ],
+    [players]
+  );
+
   function resetFilters() {
     setPlayerFilter("todos");
     setTypeFilter("todos");
     setPaymentFilter("todos");
     setWithdrawalFilter("todos");
+    setVisibleCount(PAGE_SIZE);
   }
 
-  const playerOptions = [
-    { value: "todos", label: "Todos os jogadores" },
-    ...players.map((p) => ({ value: p.id, label: `${p.nick} (${p.nome})` })),
-  ];
+  function openEditModal(tx) {
+    setEditingTx(tx);
+    setEditModalKey((prev) => prev + 1);
+  }
+
+  async function handleConfirmDelete() {
+    if (!deletingTx || deleteLock.current) return;
+    deleteLock.current = true;
+    setDeletingBusy(true);
+
+    try {
+      const result = await deleteTransactionAction(deletingTx.id);
+      if (!result?.ok) {
+        toast.error(result?.error || "Não foi possível excluir o lançamento.");
+        return;
+      }
+
+      toast.success("Lançamento excluído e saldo do jogador recalculado.");
+      setDeletingTx(null);
+      onActionSuccess?.();
+    } catch {
+      toast.error("Erro inesperado ao excluir lançamento.");
+    } finally {
+      deleteLock.current = false;
+      setDeletingBusy(false);
+    }
+  }
 
   return (
     <section className="space-y-4">
@@ -79,8 +134,8 @@ export function TransactionsTable({ transactions, players }) {
             Livro-Razão (Histórico Completo)
           </h2>
           <p className="text-xs text-zinc-400">
-            Registro auditável e imutável de todas as movimentações financeiras
-            do clube.
+            Registro auditável com edição e exclusão segura (recalcula saldo e
+            cards automaticamente).
           </p>
         </div>
 
@@ -97,13 +152,19 @@ export function TransactionsTable({ transactions, players }) {
           aria-label="Filtrar histórico por jogador"
           options={playerOptions}
           value={playerFilter}
-          onChange={(event) => setPlayerFilter(event.target.value)}
+          onChange={(event) => {
+            setPlayerFilter(event.target.value);
+            setVisibleCount(PAGE_SIZE);
+          }}
         />
 
         <Select
           aria-label="Filtrar histórico por tipo"
           value={typeFilter}
-          onChange={(event) => setTypeFilter(event.target.value)}
+          onChange={(event) => {
+            setTypeFilter(event.target.value);
+            setVisibleCount(PAGE_SIZE);
+          }}
           options={[
             { value: "todos", label: "Todos os tipos" },
             { value: "buyin_pix", label: "Buy-in Pix" },
@@ -117,7 +178,10 @@ export function TransactionsTable({ transactions, players }) {
         <Select
           aria-label="Filtrar histórico por status de pagamento"
           value={paymentFilter}
-          onChange={(event) => setPaymentFilter(event.target.value)}
+          onChange={(event) => {
+            setPaymentFilter(event.target.value);
+            setVisibleCount(PAGE_SIZE);
+          }}
           options={[
             { value: "todos", label: "Status pagamento: Todos" },
             { value: "pendente", label: "Não Pago" },
@@ -130,7 +194,10 @@ export function TransactionsTable({ transactions, players }) {
         <Select
           aria-label="Filtrar histórico por status de saque"
           value={withdrawalFilter}
-          onChange={(event) => setWithdrawalFilter(event.target.value)}
+          onChange={(event) => {
+            setWithdrawalFilter(event.target.value);
+            setVisibleCount(PAGE_SIZE);
+          }}
           options={[
             { value: "todos", label: "Status saque: Todos" },
             { value: "pendente", label: "Pix Pendente" },
@@ -165,7 +232,7 @@ export function TransactionsTable({ transactions, players }) {
         <>
           {/* Cards para Mobile (< md) */}
           <div className="grid grid-cols-1 gap-3 md:hidden">
-            {filteredTransactions.map((tx) => {
+            {visibleTransactions.map((tx) => {
               const typeMeta = TYPE_META[tx.tipo] ?? {
                 label: tx.tipo,
                 variant: "neutral",
@@ -175,11 +242,15 @@ export function TransactionsTable({ transactions, players }) {
               const withdrawMeta =
                 WITHDRAWAL_META[tx.status_saque] ??
                 WITHDRAWAL_META.nao_aplicavel;
+              const isCreditOnlyCashout =
+                tx.tipo === "cashout" &&
+                tx.gerar_saque_pix === false &&
+                Number(tx.valor ?? 0) > Number(tx.valor_abatido_fiado ?? 0);
 
               return (
                 <article
                   key={tx.id}
-                  className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 space-y-3"
+                  className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -205,9 +276,20 @@ export function TransactionsTable({ transactions, players }) {
                       <p className="money mt-0.5 text-sm font-semibold text-amber-400">
                         {Number(tx.valor_saque_pix ?? 0) > 0
                           ? formatCurrency(tx.valor_saque_pix)
-                          : "—"}
+                          : isCreditOnlyCashout
+                            ? "Crédito"
+                            : "—"}
                       </p>
                     </div>
+                    {Number(tx.valor_pago_inicial ?? 0) > 0 &&
+                      tx.tipo === "buyin_fiado" && (
+                        <div className="col-span-2 border-t border-zinc-800 pt-1.5 text-emerald-400">
+                          Pago parcial na entrada:{" "}
+                          <span className="money font-semibold">
+                            {formatCurrency(tx.valor_pago_inicial)}
+                          </span>
+                        </div>
+                      )}
                     {Number(tx.valor_abatido_fiado ?? 0) > 0 && (
                       <div className="col-span-2 border-t border-zinc-800 pt-1.5 text-rose-400">
                         Abatido de não pagos:{" "}
@@ -228,10 +310,29 @@ export function TransactionsTable({ transactions, players }) {
                           {withdrawMeta.label}
                         </Badge>
                       )}
+                      {isCreditOnlyCashout && (
+                        <Badge variant="success">Crédito mantido</Badge>
+                      )}
                     </div>
-                    <span className="text-zinc-500">
-                      {tx.createdByName || "Gestor"}
-                    </span>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(tx)}
+                        aria-label={`Editar lançamento de ${tx.player?.nick || "jogador"}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingTx(tx)}
+                        aria-label={`Excluir lançamento de ${tx.player?.nick || "jogador"}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-400 transition-colors hover:border-rose-500/40 hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 </article>
               );
@@ -253,11 +354,12 @@ export function TransactionsTable({ transactions, players }) {
                     <th className="px-4 py-3.5 text-right">Saque Pix</th>
                     <th className="px-4 py-3.5 text-center">Status Saque</th>
                     <th className="px-4 py-3.5">Gestor</th>
+                    <th className="px-4 py-3.5 text-right">Ações</th>
                   </tr>
                 </thead>
 
                 <tbody className="divide-y divide-zinc-800/80">
-                  {filteredTransactions.map((tx) => {
+                  {visibleTransactions.map((tx) => {
                     const typeMeta = TYPE_META[tx.tipo] ?? {
                       label: tx.tipo,
                       variant: "neutral",
@@ -268,13 +370,18 @@ export function TransactionsTable({ transactions, players }) {
                     const withdrawMeta =
                       WITHDRAWAL_META[tx.status_saque] ??
                       WITHDRAWAL_META.nao_aplicavel;
+                    const isCreditOnlyCashout =
+                      tx.tipo === "cashout" &&
+                      tx.gerar_saque_pix === false &&
+                      Number(tx.valor ?? 0) >
+                        Number(tx.valor_abatido_fiado ?? 0);
 
                     return (
                       <tr
                         key={tx.id}
-                        className="transition hover:bg-zinc-800/35"
+                        className="transition-colors hover:bg-zinc-800/35"
                       >
-                        <td className="px-4 py-3 text-xs text-zinc-400 whitespace-nowrap">
+                        <td className="px-4 py-3 text-xs whitespace-nowrap text-zinc-400">
                           {formatDateTime(tx.created_at)}
                         </td>
 
@@ -298,7 +405,7 @@ export function TransactionsTable({ transactions, players }) {
                           )}
                         </td>
 
-                        <td className="money px-4 py-3 text-right font-semibold text-zinc-100 whitespace-nowrap">
+                        <td className="money px-4 py-3 text-right font-semibold whitespace-nowrap text-zinc-100">
                           {formatCurrency(tx.valor)}
                         </td>
 
@@ -306,9 +413,17 @@ export function TransactionsTable({ transactions, players }) {
                           {tx.status_pagamento === "nao_aplicavel" ? (
                             <span className="text-zinc-600">—</span>
                           ) : (
-                            <Badge variant={payMeta.variant}>
-                              {payMeta.label}
-                            </Badge>
+                            <div className="inline-flex flex-col items-center gap-0.5">
+                              <Badge variant={payMeta.variant}>
+                                {payMeta.label}
+                              </Badge>
+                              {Number(tx.valor_pago_inicial ?? 0) > 0 &&
+                                tx.tipo === "buyin_fiado" && (
+                                  <span className="money text-[11px] text-emerald-400">
+                                    Pix {formatCurrency(tx.valor_pago_inicial)}
+                                  </span>
+                                )}
+                            </div>
                           )}
                         </td>
 
@@ -333,7 +448,9 @@ export function TransactionsTable({ transactions, players }) {
                         </td>
 
                         <td className="px-4 py-3 text-center">
-                          {tx.status_saque === "nao_aplicavel" ? (
+                          {isCreditOnlyCashout ? (
+                            <Badge variant="success">Crédito mantido</Badge>
+                          ) : tx.status_saque === "nao_aplicavel" ? (
                             <span className="text-zinc-600">—</span>
                           ) : (
                             <Badge variant={withdrawMeta.variant}>
@@ -342,13 +459,42 @@ export function TransactionsTable({ transactions, players }) {
                           )}
                         </td>
 
-                        <td className="px-4 py-3 text-xs text-zinc-400 whitespace-nowrap">
+                        <td className="px-4 py-3 text-xs whitespace-nowrap text-zinc-400">
                           <p>{tx.createdByName || "—"}</p>
                           {tx.paidByName && (
                             <p className="text-[11px] text-emerald-500">
                               Pago por {tx.paidByName}
                             </p>
                           )}
+                        </td>
+
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(tx)}
+                              title="Editar lançamento"
+                              aria-label={`Editar lançamento de ${tx.player?.nick || "jogador"}`}
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-100"
+                            >
+                              <Pencil
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingTx(tx)}
+                              title="Excluir lançamento"
+                              aria-label={`Excluir lançamento de ${tx.player?.nick || "jogador"}`}
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-400 transition-colors hover:border-rose-500/40 hover:text-rose-400"
+                            >
+                              <Trash2
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -357,8 +503,78 @@ export function TransactionsTable({ transactions, players }) {
               </table>
             </div>
           </div>
+
+          {filteredTransactions.length > visibleTransactions.length && (
+            <div className="flex justify-center pt-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+              >
+                Carregar mais ({filteredTransactions.length - visibleTransactions.length} restantes)
+              </Button>
+            </div>
+          )}
         </>
       )}
+
+      {/* Modal de Edição */}
+      {editingTx && (
+        <EditTransactionModal
+          key={editModalKey}
+          isOpen={Boolean(editingTx)}
+          transaction={editingTx}
+          players={players}
+          onClose={() => setEditingTx(null)}
+          onSuccess={onActionSuccess}
+        />
+      )}
+
+      {/* Modal de Confirmação de Exclusão */}
+      <Modal
+        isOpen={Boolean(deletingTx)}
+        onClose={deletingBusy ? undefined : () => setDeletingTx(null)}
+        title="Excluir Lançamento"
+        description="Esta ação remove o lançamento do livro-razão e recalcula o saldo e os cards do jogador automaticamente."
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={deletingBusy}
+              onClick={() => setDeletingTx(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              size="md"
+              loading={deletingBusy}
+              onClick={handleConfirmDelete}
+            >
+              Excluir Lançamento
+            </Button>
+          </>
+        }
+      >
+        {deletingTx && (
+          <div className="space-y-2 rounded-xl border border-rose-500/30 bg-rose-500/5 p-4 text-sm">
+            <p className="font-semibold text-zinc-100">
+              {deletingTx.player?.nick || "Jogador"}
+            </p>
+            <p className="text-xs text-zinc-400">
+              {TYPE_META[deletingTx.tipo]?.label ?? deletingTx.tipo} •{" "}
+              <span className="money font-semibold text-zinc-200">
+                {formatCurrency(deletingTx.valor)}
+              </span>
+            </p>
+            <p className="text-xs text-zinc-500">
+              Registrado em {formatDateTime(deletingTx.created_at)}
+            </p>
+          </div>
+        )}
+      </Modal>
     </section>
   );
 }
