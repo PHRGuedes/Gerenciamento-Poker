@@ -1,0 +1,385 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  Clock,
+  Coins,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { markEntryAsPaidAction } from "@/actions/transactions";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+import { useToast } from "@/components/ui/ToastProvider";
+import { formatCurrency, formatDateTime } from "@/lib/utils/formatters";
+
+const STATUS_TABS = [
+  { key: "pendente", label: "Não Pagos" },
+  { key: "pago", label: "Pagos" },
+  { key: "descontado_no_saque", label: "Descontados no Saque" },
+  { key: "todos", label: "Todos" },
+];
+
+const PAYMENT_BADGES = {
+  pendente: { label: "NÃO PAGO", variant: "danger" },
+  pago: { label: "PAGO (PIX)", variant: "success" },
+  descontado_no_saque: { label: "DESCONTADO NO SAQUE", variant: "warning" },
+};
+
+export function SentChipsCardsSection({ entries, onActionSuccess }) {
+  const toast = useToast();
+  const [activeTab, setActiveTab] = useState("pendente");
+  const [search, setSearch] = useState("");
+  const [confirmingEntry, setConfirmingEntry] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const counts = useMemo(() => {
+    const result = {
+      pendente: 0,
+      pago: 0,
+      descontado_no_saque: 0,
+      todos: entries.length,
+    };
+
+    entries.forEach((entry) => {
+      if (entry.status_pagamento === "pendente") result.pendente += 1;
+      else if (entry.status_pagamento === "pago") result.pago += 1;
+      else if (entry.status_pagamento === "descontado_no_saque") {
+        result.descontado_no_saque += 1;
+      }
+    });
+
+    return result;
+  }, [entries]);
+
+  const filteredEntries = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return entries.filter((entry) => {
+      if (activeTab !== "todos" && entry.status_pagamento !== activeTab) {
+        return false;
+      }
+
+      if (!query) return true;
+
+      return (
+        String(entry.player?.nick ?? "")
+          .toLowerCase()
+          .includes(query) ||
+        String(entry.player?.nome ?? "")
+          .toLowerCase()
+          .includes(query) ||
+        String(entry.player?.id_suprema ?? "")
+          .toLowerCase()
+          .includes(query)
+      );
+    });
+  }, [entries, activeTab, search]);
+
+  async function handleConfirmMarkPaid() {
+    if (!confirmingEntry) return;
+    setSubmitting(true);
+
+    try {
+      const result = await markEntryAsPaidAction(confirmingEntry.id);
+
+      if (!result?.ok) {
+        toast.error(
+          result?.error || "Não foi possível marcar a entrada como paga."
+        );
+        return;
+      }
+
+      const restante = Math.max(
+        0,
+        Number(confirmingEntry.valor ?? 0) -
+          Number(confirmingEntry.valor_pago_ou_abatido ?? 0)
+      );
+
+      toast.success(
+        `Entrada de ${confirmingEntry.player?.nick || "jogador"} marcada como PAGA (${formatCurrency(
+          restante
+        )}).`
+      );
+      setConfirmingEntry(null);
+      onActionSuccess?.();
+    } catch {
+      toast.error("Erro inesperado ao confirmar pagamento da entrada.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const confirmingRemaining = confirmingEntry
+    ? Math.max(
+        0,
+        Number(confirmingEntry.valor ?? 0) -
+          Number(confirmingEntry.valor_pago_ou_abatido ?? 0)
+      )
+    : 0;
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
+            Cards de Fichas Enviadas
+          </h2>
+          <p className="text-xs text-zinc-400">
+            Acompanhe cada envio de fichas e marque como pago via Pix com 1
+            clique assim que cair na conta.
+          </p>
+        </div>
+
+        <div className="relative w-full lg:max-w-xs">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Filtrar por jogador..."
+            aria-label="Filtrar cards de fichas enviadas por jogador"
+            className="h-10 w-full rounded-xl border border-zinc-800 bg-zinc-900 pl-10 pr-9 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Limpar busca"
+              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div
+        role="tablist"
+        aria-label="Filtrar fichas enviadas por status de pagamento"
+        className="flex flex-wrap items-center gap-2"
+      >
+        {STATUS_TABS.map((tab) => {
+          const active = activeTab === tab.key;
+          const count = counts[tab.key] ?? 0;
+
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tab.key)}
+              className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl px-3 text-xs font-semibold transition ${
+                active
+                  ? tab.key === "pendente"
+                    ? "bg-rose-500/15 text-rose-400 ring-1 ring-inset ring-rose-500/35"
+                    : "bg-emerald-500/15 text-emerald-400 ring-1 ring-inset ring-emerald-500/35"
+                  : "border border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`money rounded-full px-1.5 py-0.5 text-[11px] ${
+                  active
+                    ? tab.key === "pendente"
+                      ? "bg-rose-500/20 text-rose-300"
+                      : "bg-emerald-500/20 text-emerald-300"
+                    : "bg-zinc-800 text-zinc-400"
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {filteredEntries.length === 0 ? (
+        <EmptyState
+          icon={activeTab === "pendente" ? Sparkles : Coins}
+          title={
+            activeTab === "pendente"
+              ? "Nenhuma ficha pendente de pagamento"
+              : "Nenhuma entrada encontrada neste filtro"
+          }
+          description={
+            activeTab === "pendente"
+              ? "Todas as entradas enviadas estão pagas ou já foram descontadas no saque."
+              : "Use o botão Nova Movimentação para registrar um envio de fichas."
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {filteredEntries.map((entry) => {
+            const valor = Number(entry.valor ?? 0);
+            const abatido = Number(entry.valor_pago_ou_abatido ?? 0);
+            const restante = Math.max(0, valor - abatido);
+            const isPending = entry.status_pagamento === "pendente";
+            const badge = PAYMENT_BADGES[entry.status_pagamento] ?? {
+              label: entry.status_pagamento,
+              variant: "neutral",
+            };
+
+            return (
+              <article
+                key={entry.id}
+                className={`flex flex-col justify-between rounded-2xl border bg-zinc-900 p-4 transition ${
+                  isPending
+                    ? "border-rose-500/30 shadow-sm shadow-rose-500/5"
+                    : "border-zinc-800"
+                }`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-base font-bold text-zinc-100">
+                        {entry.player?.nick || "Jogador"}
+                      </p>
+                      <p className="truncate text-xs text-zinc-400">
+                        {entry.player?.nome || "—"} •{" "}
+                        <span className="font-mono text-zinc-500">
+                          ID {entry.player?.id_suprema || "—"}
+                        </span>
+                      </p>
+                    </div>
+
+                    <Badge variant={badge.variant}>{badge.label}</Badge>
+                  </div>
+
+                  <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs text-zinc-500">
+                        Fichas enviadas
+                      </span>
+                      <span className="money text-lg font-bold text-zinc-100">
+                        {formatCurrency(valor)}
+                      </span>
+                    </div>
+
+                    {isPending && abatido > 0 && (
+                      <div className="mt-2 flex items-center justify-between border-t border-zinc-800 pt-2 text-xs">
+                        <span className="text-zinc-400">
+                          Já abatido: {formatCurrency(abatido)}
+                        </span>
+                        <span className="money font-semibold text-rose-400">
+                          Restante a pagar: {formatCurrency(restante)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{formatDateTime(entry.created_at)}</span>
+                    </span>
+
+                    {entry.createdByName && (
+                      <span className="truncate">
+                        por {entry.createdByName}
+                      </span>
+                    )}
+                  </div>
+
+                  {entry.observacoes && (
+                    <p className="mt-2 line-clamp-2 rounded-lg bg-zinc-950/50 px-2.5 py-1.5 text-xs text-zinc-400">
+                      {entry.observacoes}
+                    </p>
+                  )}
+                </div>
+
+                {isPending && (
+                  <div className="mt-4 pt-3 border-t border-zinc-800/80">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => setConfirmingEntry(entry)}
+                      className="w-full"
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      <span>
+                        Marcar como Pago (Pix) — {formatCurrency(restante)}
+                      </span>
+                    </Button>
+                  </div>
+                )}
+
+                {!isPending && entry.pagamento_confirmado_at && (
+                  <p className="mt-3 border-t border-zinc-800/80 pt-2.5 text-[11px] text-zinc-500">
+                    {entry.status_pagamento === "descontado_no_saque"
+                      ? "Descontado em "
+                      : "Pago em "}
+                    {formatDateTime(entry.pagamento_confirmado_at)}
+                    {entry.confirmedByName ? ` • ${entry.confirmedByName}` : ""}
+                  </p>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      <Modal
+        isOpen={Boolean(confirmingEntry)}
+        onClose={submitting ? undefined : () => setConfirmingEntry(null)}
+        title="Confirmar pagamento via Pix"
+        description="Esta ação quitará o card pendente e somará o valor de volta ao saldo do jogador."
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={submitting}
+              onClick={() => setConfirmingEntry(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              loading={submitting}
+              onClick={handleConfirmMarkPaid}
+            >
+              Confirmar Pix Recebido
+            </Button>
+          </>
+        }
+      >
+        {confirmingEntry && (
+          <div className="space-y-3 text-sm">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 space-y-2">
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-400">Jogador:</span>
+                <span className="font-semibold text-zinc-100">
+                  {confirmingEntry.player?.nick} ({confirmingEntry.player?.nome}
+                  )
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-400">Valor original do envio:</span>
+                <span className="money text-zinc-200">
+                  {formatCurrency(confirmingEntry.valor)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2 border-t border-zinc-800 pt-2">
+                <span className="text-zinc-400">Valor Pix a confirmar:</span>
+                <span className="money text-base font-bold text-emerald-400">
+                  {formatCurrency(confirmingRemaining)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </section>
+  );
+}

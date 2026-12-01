@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   Check,
   Copy,
   ExternalLink,
@@ -29,6 +30,12 @@ const TRANSACTION_BADGES = {
   ajuste: { label: "Ajuste", variant: "neutral" },
 };
 
+const PAYMENT_STATUS_BADGES = {
+  pendente: { label: "NÃO PAGO", variant: "danger" },
+  pago: { label: "PAGO", variant: "success" },
+  descontado_no_saque: { label: "DESCONTADO", variant: "warning" },
+};
+
 const FUNCTION_LABELS = {
   gestor: "Gestor",
   socio_gestor: "Sócio-Gestor",
@@ -37,6 +44,7 @@ const FUNCTION_LABELS = {
 
 export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
   const [transactions, setTransactions] = useState([]);
+  const [unpaidEntries, setUnpaidEntries] = useState([]);
   const [loadingTx, setLoadingTx] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
@@ -55,6 +63,7 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
         const result = await getPlayerTransactionsAction(player.id);
         if (!cancelled && result?.ok) {
           setTransactions(result.data ?? []);
+          setUnpaidEntries(result.unpaidEntries ?? []);
         }
       } finally {
         if (!cancelled) {
@@ -76,8 +85,9 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
       player,
       clubSettings,
       recentTransactions: transactions,
+      unpaidEntries,
     });
-  }, [player, clubSettings, transactions]);
+  }, [player, clubSettings, transactions, unpaidEntries]);
 
   const whatsAppUrl = useMemo(() => {
     if (!player) return "#";
@@ -85,8 +95,9 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
       player,
       clubSettings,
       recentTransactions: transactions,
+      unpaidEntries,
     });
-  }, [player, clubSettings, transactions]);
+  }, [player, clubSettings, transactions, unpaidEntries]);
 
   if (!player) {
     return null;
@@ -245,15 +256,89 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
           </div>
         )}
 
-        {/* Histórico recente */}
+        {/* Entradas NÃO PAGAS em aberto */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
+              <AlertCircle
+                className="h-4 w-4 text-rose-400"
+                aria-hidden="true"
+              />
+              <span>Entradas NÃO PAGAS</span>
+            </h3>
+
+            {!loadingTx && (
+              <Badge variant={unpaidEntries.length > 0 ? "danger" : "success"}>
+                {unpaidEntries.length > 0
+                  ? `${unpaidEntries.length} pendente(s)`
+                  : "Nenhuma pendência"}
+              </Badge>
+            )}
+          </div>
+
+          {loadingTx ? (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/50 py-4 text-xs text-zinc-400">
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
+              <span>Consultando pendências...</span>
+            </div>
+          ) : unpaidEntries.length === 0 ? (
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 text-xs text-emerald-400">
+              Este jogador não possui entradas de fichas pendentes de pagamento.
+            </div>
+          ) : (
+            <div className="divide-y divide-zinc-800/80 overflow-hidden rounded-xl border border-rose-500/30 bg-rose-500/5">
+              {unpaidEntries.map((entry) => {
+                const restante = Math.max(
+                  0,
+                  Number(entry.valor ?? 0) -
+                    Number(entry.valor_pago_ou_abatido ?? 0)
+                );
+
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="danger">NÃO PAGO</Badge>
+                        <span className="text-zinc-400">
+                          {formatDateTime(entry.created_at)}
+                        </span>
+                      </div>
+                      {entry.observacoes && (
+                        <p className="mt-1 text-zinc-400">
+                          {entry.observacoes}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="text-right">
+                      <p className="money text-sm font-bold text-rose-400">
+                        {formatCurrency(restante)}
+                      </p>
+                      {Number(entry.valor_pago_ou_abatido ?? 0) > 0 && (
+                        <p className="money text-[11px] text-zinc-400">
+                          Original: {formatCurrency(entry.valor)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Histórico das últimas 5 movimentações reais */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
               <History className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-              <span>Últimas movimentações</span>
+              <span>Últimas 5 movimentações</span>
             </h3>
             <span className="text-xs text-zinc-500">
-              Até 5 mais recentes entram no WhatsApp
+              Incluídas automaticamente no WhatsApp
             </span>
           </div>
 
@@ -274,6 +359,7 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
                   label: tx.tipo,
                   variant: "neutral",
                 };
+                const payBadge = PAYMENT_STATUS_BADGES[tx.status_pagamento];
 
                 return (
                   <div
@@ -281,8 +367,13 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
                     className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant={badge.variant}>{badge.label}</Badge>
+                        {payBadge && (
+                          <Badge variant={payBadge.variant}>
+                            {payBadge.label}
+                          </Badge>
+                        )}
                         <span className="text-xs text-zinc-500">
                           {formatDateTime(tx.created_at)}
                         </span>

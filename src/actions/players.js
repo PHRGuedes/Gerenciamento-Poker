@@ -231,28 +231,42 @@ export async function getPlayerTransactionsAction(playerId) {
       ok: false,
       error: "Jogador inválido.",
       data: [],
+      unpaidEntries: [],
     };
   }
 
-  const { data, error } = await supabase
-    .from("transactions")
-    .select(
-      "id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, observacoes, created_at, paid_at"
-    )
-    .eq("player_id", playerId)
-    .order("created_at", { ascending: false })
-    .limit(10);
+  const [recentResult, unpaidResult] = await Promise.all([
+    supabase
+      .from("transactions")
+      .select(
+        "id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_ou_abatido, observacoes, created_at, paid_at"
+      )
+      .eq("player_id", playerId)
+      .order("created_at", { ascending: false })
+      .limit(5),
+    supabase
+      .from("transactions")
+      .select(
+        "id, tipo, valor, valor_pago_ou_abatido, status_pagamento, observacoes, created_at"
+      )
+      .eq("player_id", playerId)
+      .eq("tipo", "buyin_fiado")
+      .eq("status_pagamento", "pendente")
+      .order("created_at", { ascending: true }),
+  ]);
 
-  if (error) {
+  if (recentResult.error || unpaidResult.error) {
     return {
       ok: false,
       error: "Não foi possível carregar o histórico de movimentações.",
       data: [],
+      unpaidEntries: [],
     };
   }
 
   return {
     ok: true,
-    data: data ?? [],
+    data: recentResult.data ?? [],
+    unpaidEntries: unpaidResult.data ?? [],
   };
 }

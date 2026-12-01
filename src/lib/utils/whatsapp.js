@@ -30,14 +30,15 @@ export function sanitizeBrazilianPhone(phone) {
 }
 
 /**
- * Monta o texto formatado em português com o extrato e eventual cobrança Pix do jogador.
- * @param {{ player: object, clubSettings?: object | null, recentTransactions?: Array<object> }} params
+ * Monta o texto formatado em português com o extrato, entradas não pagas e eventual cobrança Pix do jogador.
+ * @param {{ player: object, clubSettings?: object | null, recentTransactions?: Array<object>, unpaidEntries?: Array<object> }} params
  * @returns {string}
  */
 export function buildPlayerStatementMessage({
   player,
   clubSettings = null,
   recentTransactions = [],
+  unpaidEntries = [],
 }) {
   const clubName = clubSettings?.nome_clube || "Clube do Ph";
   const clubSupremaId = clubSettings?.id_suprema || "66724";
@@ -74,6 +75,22 @@ export function buildPlayerStatementMessage({
     );
   }
 
+  const pendingList = Array.isArray(unpaidEntries) ? unpaidEntries : [];
+  if (pendingList.length > 0) {
+    lines.push("", "*Entradas NÃO PAGAS (em aberto):*");
+    pendingList.forEach((entry) => {
+      const restante = Math.max(
+        0,
+        Number(entry.valor ?? 0) - Number(entry.valor_pago_ou_abatido ?? 0)
+      );
+      lines.push(
+        `• ${formatDateTime(entry.created_at)} — Em aberto: ${formatCurrency(
+          restante
+        )}`
+      );
+    });
+  }
+
   const lastFive = Array.isArray(recentTransactions)
     ? recentTransactions.slice(0, 5)
     : [];
@@ -91,6 +108,15 @@ export function buildPlayerStatementMessage({
         const statusLabel =
           tx.status_saque === "pago" ? "Pix pago" : "Pix pendente";
         extra = ` (${statusLabel}: ${formatCurrency(tx.valor_saque_pix)})`;
+      } else if (tx.tipo === "buyin_fiado" && tx.status_pagamento) {
+        const statusMap = {
+          pendente: "NÃO PAGO",
+          pago: "PAGO",
+          descontado_no_saque: "DESCONTADO NO SAQUE",
+        };
+        if (statusMap[tx.status_pagamento]) {
+          extra = ` [${statusMap[tx.status_pagamento]}]`;
+        }
       }
 
       lines.push(`• ${dataFmt} — ${tipoLabel}: ${valorFmt}${extra}`);
@@ -104,19 +130,21 @@ export function buildPlayerStatementMessage({
 
 /**
  * Gera a URL pronta https://wa.me/... com telefone sanitizado e mensagem codificada.
- * @param {{ player: object, clubSettings?: object | null, recentTransactions?: Array<object> }} params
+ * @param {{ player: object, clubSettings?: object | null, recentTransactions?: Array<object>, unpaidEntries?: Array<object> }} params
  * @returns {string}
  */
 export function buildPlayerStatementWhatsAppUrl({
   player,
   clubSettings = null,
   recentTransactions = [],
+  unpaidEntries = [],
 }) {
   const sanitizedPhone = sanitizeBrazilianPhone(player?.telefone);
   const message = buildPlayerStatementMessage({
     player,
     clubSettings,
     recentTransactions,
+    unpaidEntries,
   });
   const encodedMessage = encodeURIComponent(message);
 
