@@ -11,13 +11,21 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/ToastProvider";
 import { formatCurrency } from "@/lib/utils/formatters";
 
-export function PlayersClient({ initialPlayers, clubSettings }) {
+const VALID_FILTERS = new Set(["todos", "ativos", "fiado_aberto", "bloqueados"]);
+
+export function PlayersClient({
+  initialPlayers,
+  clubSettings,
+  initialStatusFilter = "todos",
+}) {
   const router = useRouter();
   const toast = useToast();
 
   const [players, setPlayers] = useState(initialPlayers);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("todos");
+  const [statusFilter, setStatusFilter] = useState(() =>
+    VALID_FILTERS.has(initialStatusFilter) ? initialStatusFilter : "todos"
+  );
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingPlayer, setEditingPlayer] = useState(null);

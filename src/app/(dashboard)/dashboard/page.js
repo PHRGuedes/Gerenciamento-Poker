@@ -1,72 +1,50 @@
-import { LayoutDashboard, ShieldCheck } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { AlertCircle } from "lucide-react";
+import { DashboardClient } from "@/components/dashboard/DashboardClient";
 import { requireManager } from "@/lib/auth/require-manager";
+import { getDashboardMetrics } from "@/lib/queries/dashboard";
 
-const ROLE_LABELS = {
-  gestor: "Gestor Principal",
-  socio_gestor: "Sócio-Gestor",
-};
+export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const { user, profile } = await requireManager();
-  const roleLabel = ROLE_LABELS[profile.role] ?? profile.role;
+  const { profile, supabase } = await requireManager();
+  const dashboardData = await getDashboardMetrics(supabase);
 
-  return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+  if (!dashboardData.ok) {
+    return (
+      <div
+        role="alert"
+        className="flex items-start gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 text-sm text-rose-300"
+      >
+        <AlertCircle
+          className="mt-0.5 h-5 w-5 shrink-0 text-rose-400"
+          aria-hidden="true"
+        />
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">
-            Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Visão geral operacional e financeira do Clube do Ph (Suprema ID
-            66724).
+          <p className="font-semibold text-rose-200">
+            Não foi possível carregar os indicadores do Dashboard.
+          </p>
+          <p className="mt-1 text-xs text-rose-300/80">
+            {dashboardData.error}
           </p>
         </div>
+      </div>
+    );
+  }
 
-        <Badge variant="success">
-          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{roleLabel}</span>
-        </Badge>
-      </header>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Sessão do Gestor</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-3">
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-              <dt className="text-xs text-zinc-500">Nome</dt>
-              <dd className="mt-1 font-semibold text-zinc-100">
-                {profile.nome}
-              </dd>
-            </div>
-
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-              <dt className="text-xs text-zinc-500">Nick Suprema</dt>
-              <dd className="mt-1 font-semibold text-emerald-400">
-                {profile.nick || "—"}
-              </dd>
-            </div>
-
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-              <dt className="text-xs text-zinc-500">Conta autenticada</dt>
-              <dd className="mt-1 truncate font-mono text-xs text-zinc-300">
-                {user.email}
-              </dd>
-            </div>
-          </dl>
-        </CardContent>
-      </Card>
-
-      <EmptyState
-        icon={LayoutDashboard}
-        title="Indicadores do Dashboard em construção"
-        description="Os cartões de lastro financeiro, saldo de fiado, saques pendentes, rake acumulado e mesas abertas serão conectados nas próximas etapas."
-      />
-    </div>
+  return (
+    <DashboardClient
+      profile={profile}
+      metrics={dashboardData.metrics}
+      activePlayers={dashboardData.activePlayers}
+      openTables={dashboardData.openTables}
+      templates={dashboardData.templates}
+      pendingWithdrawals={dashboardData.pendingWithdrawals}
+      pendingChipEntries={dashboardData.pendingChipEntries}
+      debtors={dashboardData.debtors}
+      recentTransactions={dashboardData.recentTransactions}
+      clubSettings={dashboardData.clubSettings}
+      defaults={dashboardData.defaults}
+      serverNowIso={new Date().toISOString()}
+    />
   );
 }

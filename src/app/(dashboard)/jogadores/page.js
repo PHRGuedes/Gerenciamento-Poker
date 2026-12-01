@@ -4,8 +4,10 @@ import { requireManager } from "@/lib/auth/require-manager";
 
 export const dynamic = "force-dynamic";
 
-export default async function JogadoresPage() {
+export default async function JogadoresPage({ searchParams }) {
   const { supabase } = await requireManager();
+  const resolvedParams = await searchParams;
+  const initialStatusFilter = String(resolvedParams?.filtro ?? "todos");
 
   const [playersResult, settingsResult] = await Promise.all([
     supabase
@@ -48,6 +50,7 @@ export default async function JogadoresPage() {
     <PlayersClient
       initialPlayers={playersResult.data ?? []}
       clubSettings={settingsResult.data ?? null}
+      initialStatusFilter={initialStatusFilter}
     />
   );
 }
