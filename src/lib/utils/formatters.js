@@ -52,6 +52,36 @@ export function formatDateTime(dateInput) {
 }
 
 /**
+ * Formata uma data civil (YYYY-MM-DD ou Date) no padrão brasileiro (dd/mm/aaaa) sem deslocamento de fuso.
+ * @param {Date | string | number | null | undefined} dateInput
+ * @returns {string}
+ */
+export function formatDate(dateInput) {
+  if (dateInput === null || dateInput === undefined || dateInput === "") {
+    return "—";
+  }
+
+  if (typeof dateInput === "string") {
+    const match = dateInput.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) {
+      return `${match[3]}/${match[2]}/${match[1]}`;
+    }
+  }
+
+  const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "America/Sao_Paulo",
+  }).format(date);
+}
+
+/**
  * Calcula e formata a duração entre duas datas (ex.: "45min", "3h 15min").
  * @param {Date | string | number | null | undefined} startDate
  * @param {Date | string | number | null | undefined} endDate
