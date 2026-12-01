@@ -39,7 +39,7 @@ export async function sendChipsAction({
   pago,
   valor_pago = 0,
   observacoes = "",
-  forcar_limite = false,
+  forcar_limite = true,
 }) {
   const { supabase } = await requireManager();
 

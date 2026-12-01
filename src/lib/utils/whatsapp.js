@@ -45,7 +45,6 @@ export function buildPlayerStatementMessage({
   const pixKey = clubSettings?.chave_pix || "039.678.821.10";
 
   const saldo = Number(player?.saldo_atual ?? 0);
-  const limiteFiado = Number(player?.limite_fiado ?? 0);
 
   const lines = [
     `*${clubName}* (Suprema • ID ${clubSupremaId})`,
@@ -59,7 +58,6 @@ export function buildPlayerStatementMessage({
     lines.push(
       `Situação: *Fiado em aberto*`,
       `Valor pendente para quitação: *${formatCurrency(Math.abs(saldo))}*`,
-      `Limite de fiado: ${formatCurrency(limiteFiado)}`,
       "",
       `Chave Pix para pagamento: *${pixKey}*`
     );

@@ -104,8 +104,17 @@ export function PlayersClient({
   function handleFormSuccess(savedPlayer, isEditing) {
     setPlayers((prev) => {
       const next = isEditing
-        ? prev.map((item) => (item.id === savedPlayer.id ? savedPlayer : item))
-        : [savedPlayer, ...prev];
+        ? prev.map((item) =>
+            item.id === savedPlayer.id
+              ? {
+                  ...savedPlayer,
+                  total_fichas: item.total_fichas ?? 0,
+                  qtd_entradas: item.qtd_entradas ?? 0,
+                  total_sacado: item.total_sacado ?? 0,
+                }
+              : item
+          )
+        : [{ ...savedPlayer, total_fichas: 0, qtd_entradas: 0, total_sacado: 0 }, ...prev];
 
       return next.sort((a, b) => {
         if (a.ativo !== b.ativo) return a.ativo ? -1 : 1;

@@ -62,11 +62,6 @@ export function PlayerFormModal({ isOpen, onClose, player, onSuccess }) {
       errors.id_suprema = "Informe o ID Suprema.";
     }
 
-    const parsedLimit = Number(String(formData.limite_fiado).replace(",", "."));
-    if (Number.isNaN(parsedLimit) || parsedLimit < 0) {
-      errors.limite_fiado = "Informe um valor numérico maior ou igual a zero.";
-    }
-
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       setFormError("Corrija os campos destacados para continuar.");
@@ -114,7 +109,7 @@ export function PlayerFormModal({ isOpen, onClose, player, onSuccess }) {
       title={isEditing ? `Editar jogador — ${player.nick}` : "Novo Jogador"}
       description={
         isEditing
-          ? "Atualize os dados cadastrais e o limite individual de fiado."
+          ? "Atualize os dados cadastrais do jogador."
           : "Cadastre um novo membro do Clube do Ph na Suprema (ID 66724)."
       }
       size="md"
@@ -222,34 +217,15 @@ export function PlayerFormModal({ isOpen, onClose, player, onSuccess }) {
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Select
-            label="Função no clube"
-            name="funcao"
-            options={FUNCTION_OPTIONS}
-            value={formData.funcao}
-            onChange={(event) => handleChange("funcao", event.target.value)}
-            error={fieldErrors.funcao}
-            disabled={submitting}
-          />
-
-          <Input
-            label="Limite de Fiado (R$)"
-            name="limite_fiado"
-            type="number"
-            min="0"
-            step="0.01"
-            inputClassName="money"
-            placeholder="0.00"
-            value={formData.limite_fiado}
-            onChange={(event) =>
-              handleChange("limite_fiado", event.target.value)
-            }
-            error={fieldErrors.limite_fiado}
-            hint="Valor máximo que o jogador pode ficar negativo."
-            disabled={submitting}
-          />
-        </div>
+        <Select
+          label="Função no clube"
+          name="funcao"
+          options={FUNCTION_OPTIONS}
+          value={formData.funcao}
+          onChange={(event) => handleChange("funcao", event.target.value)}
+          error={fieldErrors.funcao}
+          disabled={submitting}
+        />
 
         <Textarea
           label="Observações"

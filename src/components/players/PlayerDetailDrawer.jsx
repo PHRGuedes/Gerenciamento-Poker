@@ -104,8 +104,9 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
   }
 
   const saldo = Number(player.saldo_atual ?? 0);
-  const limiteFiado = Number(player.limite_fiado ?? 0);
-  const fiadoDisponivel = Math.max(0, limiteFiado + saldo);
+  const totalFichas = Number(player.total_fichas ?? 0);
+  const qtdEntradas = Number(player.qtd_entradas ?? 0);
+  const totalSacado = Number(player.total_sacado ?? 0);
 
   async function handleCopyStatement() {
     try {
@@ -227,22 +228,26 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
           </div>
 
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-            <p className="text-xs text-zinc-500">Limite de Fiado</p>
+            <p className="text-xs text-zinc-500">Qtde de Fichas</p>
             <p className="money mt-1 text-xl font-bold text-zinc-100">
-              {formatCurrency(limiteFiado)}
+              {formatCurrency(totalFichas)}
             </p>
             <p className="mt-1 text-[11px] text-zinc-500">
-              Teto autorizado pelos gestores
+              {qtdEntradas === 0
+                ? "Nenhum envio registrado"
+                : qtdEntradas === 1
+                  ? "1 envio de fichas"
+                  : `${qtdEntradas} envios de fichas`}
             </p>
           </div>
 
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-            <p className="text-xs text-zinc-500">Fiado Disponível</p>
+            <p className="text-xs text-zinc-500">Total Cash-out / Saques</p>
             <p className="money mt-1 text-xl font-bold text-emerald-400">
-              {formatCurrency(fiadoDisponivel)}
+              {formatCurrency(totalSacado)}
             </p>
             <p className="mt-1 text-[11px] text-zinc-500">
-              Margem restante para crédito
+              Fichas recolhidas do jogador
             </p>
           </div>
         </div>

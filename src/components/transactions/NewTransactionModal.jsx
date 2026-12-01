@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   Banknote,
@@ -62,7 +61,6 @@ export function NewTransactionModal({
   const [valorPagoParcial, setValorPagoParcial] = useState("");
   const [gerarSaquePix, setGerarSaquePix] = useState(true);
   const [observacoes, setObservacoes] = useState("");
-  const [forcarLimite, setForcarLimite] = useState(false);
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
@@ -95,15 +93,7 @@ export function NewTransactionModal({
   );
 
   const saldoAtual = Number(selectedPlayer?.saldo_atual ?? 0);
-  const limiteFiado = Number(selectedPlayer?.limite_fiado ?? 0);
   const dividaAtual = Math.max(0, -saldoAtual);
-
-  const exceedsCreditLimit =
-    activeTab === "enviar_fichas" &&
-    Boolean(selectedPlayer) &&
-    paymentMode !== "pago" &&
-    fiadoRestante > 0 &&
-    saldoAtual - fiadoRestante < -limiteFiado;
 
   const cashoutPreview = useMemo(() => {
     const bruto = Math.max(0, numericValor);
@@ -117,7 +107,6 @@ export function NewTransactionModal({
   function handleTabSwitch(tabKey) {
     setActiveTab(tabKey);
     setFormError(null);
-    setForcarLimite(false);
   }
 
   async function handleSubmit(event) {
@@ -143,13 +132,6 @@ export function NewTransactionModal({
       }
     }
 
-    if (exceedsCreditLimit && !forcarLimite) {
-      setFormError(
-        "O valor ultrapassa o limite de fiado. Marque a autorização do gestor para prosseguir."
-      );
-      return;
-    }
-
     if (submitLock.current) return;
     submitLock.current = true;
     setSubmitting(true);
@@ -164,7 +146,7 @@ export function NewTransactionModal({
           pago: paymentMode === "pago",
           valor_pago: paymentMode === "parcial" ? numericValorPago : 0,
           observacoes,
-          forcar_limite: forcarLimite,
+          forcar_limite: true,
         });
       } else {
         result = await registerCashoutOrPaymentAction({
@@ -328,14 +310,13 @@ export function NewTransactionModal({
             disabled={submitting}
             onChange={(id) => {
               setPlayerId(id);
-              setForcarLimite(false);
               setFormError(null);
             }}
           />
 
           {/* Resumo rápido do jogador selecionado */}
           {selectedPlayer && (
-            <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-xs sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-xs">
               <div>
                 <p className="text-zinc-500">Saldo Atual</p>
                 <p
@@ -351,12 +332,6 @@ export function NewTransactionModal({
                 </p>
               </div>
               <div>
-                <p className="text-zinc-500">Limite de Fiado</p>
-                <p className="money mt-0.5 text-sm font-semibold text-zinc-200">
-                  {formatCurrency(limiteFiado)}
-                </p>
-              </div>
-              <div className="col-span-2 sm:col-span-1">
                 <p className="text-zinc-500">Entradas Não Pagas</p>
                 <p
                   className={`money mt-0.5 text-sm font-semibold ${
@@ -385,8 +360,7 @@ export function NewTransactionModal({
                   onClick={() => {
                     setPaymentMode("pago");
                     setValorPagoParcial("");
-                    setForcarLimite(false);
-                    setFormError(null);
+                          setFormError(null);
                   }}
                   className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
                     paymentMode === "pago"
@@ -415,8 +389,7 @@ export function NewTransactionModal({
                   disabled={submitting}
                   onClick={() => {
                     setPaymentMode("parcial");
-                    setForcarLimite(false);
-                    setFormError(null);
+                          setFormError(null);
                   }}
                   className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
                     paymentMode === "parcial"
@@ -674,46 +647,6 @@ export function NewTransactionModal({
                 </div>
               </div>
             )}
-
-          {/* Aviso âmbar + override do gestor quando excede limite de fiado */}
-          {exceedsCreditLimit && (
-            <div className="space-y-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-xs text-amber-200">
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
-                  aria-hidden="true"
-                />
-                <div className="space-y-1">
-                  <p className="font-semibold text-amber-300">
-                    Este envio excede o limite de fiado de {selectedPlayer.nick}
-                  </p>
-                  <p className="text-amber-200/80">
-                    Limite configurado: {formatCurrency(limiteFiado)} • Novo
-                    saldo projetado:{" "}
-                    <strong className="money">
-                      {formatCurrency(saldoAtual - fiadoRestante)}
-                    </strong>
-                    .
-                  </p>
-                </div>
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-amber-400/30 bg-zinc-950/60 px-3 py-2.5 text-xs font-semibold text-amber-300">
-                <input
-                  type="checkbox"
-                  checked={forcarLimite}
-                  onChange={(event) => {
-                    setForcarLimite(event.target.checked);
-                    setFormError(null);
-                  }}
-                  className="h-4 w-4 rounded border-amber-400/50 accent-amber-400"
-                />
-                <span>
-                  Autorizar envio acima do limite de crédito (Gestor)
-                </span>
-              </label>
-            </div>
-          )}
 
           {/* Prévia em tempo real do cálculo de Saque / Cash-out */}
           {activeTab === "cashout" && selectedPlayer && numericValor > 0 && (

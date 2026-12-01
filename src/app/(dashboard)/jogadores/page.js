@@ -9,7 +9,7 @@ export default async function JogadoresPage({ searchParams }) {
   const resolvedParams = await searchParams;
   const initialStatusFilter = String(resolvedParams?.filtro ?? "todos");
 
-  const [playersResult, settingsResult] = await Promise.all([
+  const [playersResult, settingsResult, txResult] = await Promise.all([
     supabase
       .from("players")
       .select(
@@ -22,6 +22,10 @@ export default async function JogadoresPage({ searchParams }) {
       .select("id, nome_clube, id_suprema, plataforma, chave_pix")
       .eq("id", 1)
       .maybeSingle(),
+    supabase
+      .from("transactions")
+      .select("player_id, tipo, valor")
+      .in("tipo", ["buyin_pix", "buyin_fiado", "cashout"]),
   ]);
 
   if (playersResult.error) {
@@ -46,9 +50,36 @@ export default async function JogadoresPage({ searchParams }) {
     );
   }
 
+  const chipStatsByPlayer = new Map();
+  (txResult.data ?? []).forEach((tx) => {
+    const current = chipStatsByPlayer.get(tx.player_id) ?? {
+      total_fichas: 0,
+      qtd_entradas: 0,
+      total_sacado: 0,
+    };
+    const val = Number(tx.valor ?? 0);
+    if (tx.tipo === "buyin_pix" || tx.tipo === "buyin_fiado") {
+      current.total_fichas += val;
+      current.qtd_entradas += 1;
+    } else if (tx.tipo === "cashout") {
+      current.total_sacado += val;
+    }
+    chipStatsByPlayer.set(tx.player_id, current);
+  });
+
+  const enrichedPlayers = (playersResult.data ?? []).map((player) => {
+    const stats = chipStatsByPlayer.get(player.id);
+    return {
+      ...player,
+      total_fichas: stats?.total_fichas ?? 0,
+      qtd_entradas: stats?.qtd_entradas ?? 0,
+      total_sacado: stats?.total_sacado ?? 0,
+    };
+  });
+
   return (
     <PlayersClient
-      initialPlayers={playersResult.data ?? []}
+      initialPlayers={enrichedPlayers}
       clubSettings={settingsResult.data ?? null}
       initialStatusFilter={initialStatusFilter}
     />
