@@ -662,7 +662,15 @@ export function FinanceClient({
                         {formatDate(w.data_retirada)}
                       </p>
                     </div>
-                    <Badge variant="warning">Retirada</Badge>
+                    <Badge
+                      variant={
+                        w.tipo_retirada === "rake" ? "success" : "warning"
+                      }
+                    >
+                      {w.tipo_retirada === "rake"
+                        ? "Saque de Rake"
+                        : "Retirada Sócio"}
+                    </Badge>
                   </div>
 
                   {w.observacoes && (
@@ -696,7 +704,8 @@ export function FinanceClient({
                   <thead>
                     <tr className="border-b border-zinc-800 bg-zinc-950/60 text-xs font-semibold uppercase tracking-wider text-zinc-400">
                       <th className="px-4 py-3.5">Data</th>
-                      <th className="px-4 py-3.5">Sócio</th>
+                      <th className="px-4 py-3.5">Origem</th>
+                      <th className="px-4 py-3.5">Responsável / Sócio</th>
                       <th className="px-4 py-3.5">Observações</th>
                       <th className="px-4 py-3.5 text-right">Valor</th>
                       <th className="px-4 py-3.5">Registrado por</th>
@@ -711,6 +720,17 @@ export function FinanceClient({
                       >
                         <td className="px-4 py-3 text-xs text-zinc-400 whitespace-nowrap">
                           {formatDate(w.data_retirada)}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <Badge
+                            variant={
+                              w.tipo_retirada === "rake" ? "success" : "warning"
+                            }
+                          >
+                            {w.tipo_retirada === "rake"
+                              ? "Saque de Rake"
+                              : "Retirada Sócio"}
+                          </Badge>
                         </td>
                         <td className="px-4 py-3 font-semibold text-zinc-100">
                           {w.nome_socio}

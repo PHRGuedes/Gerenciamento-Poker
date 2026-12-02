@@ -86,7 +86,7 @@ export default async function FinanceiroPage({ searchParams }) {
   let withdrawalsQuery = supabase
     .from("partner_withdrawals")
     .select(
-      "id, partner_id, nome_socio, valor, data_retirada, observacoes, created_by, created_at"
+      "id, partner_id, nome_socio, valor, data_retirada, tipo_retirada, observacoes, created_by, created_at"
     )
     .order("data_retirada", { ascending: false })
     .order("created_at", { ascending: false });

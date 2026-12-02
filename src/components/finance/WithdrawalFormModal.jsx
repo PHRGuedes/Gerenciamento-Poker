@@ -24,6 +24,7 @@ export function WithdrawalFormModal({
     nome_socio: managers[0]
       ? `${managers[0].nome}${managers[0].nick ? ` (${managers[0].nick})` : ""}`
       : "",
+    tipo_retirada: "socio",
     valor: "",
     data_retirada: defaultDate,
     observacoes: "",
@@ -144,6 +145,18 @@ export function WithdrawalFormModal({
             <span>{formError}</span>
           </div>
         )}
+
+        <Select
+          label="Tipo de Retirada *"
+          name="tipo_retirada"
+          options={[
+            { value: "socio", label: "Retirada de Sócio" },
+            { value: "rake", label: "Saque de Rake" },
+          ]}
+          value={formData.tipo_retirada}
+          onChange={(event) => handleChange("tipo_retirada", event.target.value)}
+          disabled={submitting}
+        />
 
         <Select
           label="Gestor / Sócio cadastrado"

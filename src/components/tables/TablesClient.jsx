@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Banknote,
   BookmarkPlus,
   CheckCircle2,
   Clock,
@@ -14,9 +15,11 @@ import {
   Spade,
   Trash2,
 } from "lucide-react";
+import { deleteWithdrawalAction } from "@/actions/finance";
 import { deleteTemplateAction } from "@/actions/tables";
 import { CloseTableModal } from "@/components/tables/CloseTableModal";
 import { OpenTableModal } from "@/components/tables/OpenTableModal";
+import { RakeWithdrawalModal } from "@/components/tables/RakeWithdrawalModal";
 import { TemplateFormModal } from "@/components/tables/TemplateFormModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -27,6 +30,7 @@ import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/ToastProvider";
 import {
   formatCurrency,
+  formatDate,
   formatDateTime,
   formatDuration,
 } from "@/lib/utils/formatters";
@@ -53,6 +57,9 @@ export function TablesClient({
   openTables,
   closedTables,
   templates,
+  rakeWithdrawals = [],
+  managers = [],
+  todayIso,
   defaults,
   serverNowIso,
 }) {
@@ -76,6 +83,11 @@ export function TablesClient({
 
   const [deletingTemplate, setDeletingTemplate] = useState(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
+
+  const [rakeModalVisible, setRakeModalVisible] = useState(false);
+  const [rakeModalKey, setRakeModalKey] = useState(0);
+  const [deletingRakeWithdrawal, setDeletingRakeWithdrawal] = useState(null);
+  const [deletingRakeBusy, setDeletingRakeBusy] = useState(false);
 
   // Filtros do histórico de mesas encerradas
   const [modalityFilter, setModalityFilter] = useState("todas");
@@ -152,6 +164,17 @@ export function TablesClient({
     [closedTables]
   );
 
+  const totalRakeSacado = useMemo(
+    () =>
+      rakeWithdrawals.reduce((sum, item) => sum + Number(item.valor ?? 0), 0),
+    [rakeWithdrawals]
+  );
+
+  const rakeDisponivel = useMemo(
+    () => Math.round((totalHistoricRake - totalRakeSacado) * 100) / 100,
+    [totalHistoricRake, totalRakeSacado]
+  );
+
   function handleOpenNewTable(template = null) {
     setSelectedTemplate(template);
     setOpenModalKey((prev) => prev + 1);
@@ -166,6 +189,34 @@ export function TablesClient({
   function handleOpenNewTemplate() {
     setTemplateModalKey((prev) => prev + 1);
     setTemplateModalVisible(true);
+  }
+
+  function handleOpenRakeWithdrawal() {
+    setRakeModalKey((prev) => prev + 1);
+    setRakeModalVisible(true);
+  }
+
+  async function handleConfirmDeleteRakeWithdrawal() {
+    if (!deletingRakeWithdrawal) return;
+    setDeletingRakeBusy(true);
+
+    try {
+      const result = await deleteWithdrawalAction(deletingRakeWithdrawal.id);
+      if (!result?.ok) {
+        toast.error(
+          result?.error || "Não foi possível excluir o saque de rake."
+        );
+        return;
+      }
+
+      toast.success("Saque de rake excluído com sucesso.");
+      setDeletingRakeWithdrawal(null);
+      router.refresh();
+    } catch {
+      toast.error("Erro inesperado ao excluir saque de rake.");
+    } finally {
+      setDeletingRakeBusy(false);
+    }
   }
 
   async function handleConfirmDeleteTemplate() {
@@ -213,6 +264,16 @@ export function TablesClient({
           <Button
             variant="secondary"
             size="md"
+            onClick={handleOpenRakeWithdrawal}
+            className="flex-1 border-emerald-500/35 text-emerald-400 hover:border-emerald-500/60 hover:bg-emerald-500/10 sm:flex-initial"
+          >
+            <Banknote className="h-4 w-4" aria-hidden="true" />
+            <span>Sacar Rake</span>
+          </Button>
+
+          <Button
+            variant="secondary"
+            size="md"
             onClick={handleOpenNewTemplate}
             className="flex-1 sm:flex-initial"
           >
@@ -233,7 +294,7 @@ export function TablesClient({
       </header>
 
       {/* Resumo superior */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="p-4">
             <p className="text-xs font-medium text-zinc-400">
@@ -268,6 +329,35 @@ export function TablesClient({
             <p className="money mt-1 text-2xl font-bold text-emerald-400">
               {formatCurrency(totalHistoricRake)}
             </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-medium text-zinc-400">
+                  Rake Disponível para Saque
+                </p>
+                <p
+                  className={`money mt-1 text-2xl font-bold ${
+                    rakeDisponivel > 0
+                      ? "text-emerald-400"
+                      : rakeDisponivel < 0
+                        ? "text-rose-400"
+                        : "text-zinc-200"
+                  }`}
+                >
+                  {formatCurrency(rakeDisponivel)}
+                </p>
+                <p className="mt-1 text-[11px] text-zinc-500">
+                  Já sacado:{" "}
+                  <span className="money text-amber-400">
+                    {formatCurrency(totalRakeSacado)}
+                  </span>
+                </p>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -747,7 +837,157 @@ export function TablesClient({
         )}
       </section>
 
+      {/* SEÇÃO 4: Histórico de Saques de Rake */}
+      <section className="space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <Banknote className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
+                Histórico de Saques de Rake
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Retiradas identificadas como Saque de Rake (também registradas no
+                Financeiro).
+              </p>
+            </div>
+          </div>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleOpenRakeWithdrawal}
+            className="self-start sm:self-auto"
+          >
+            <Banknote className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            <span>Sacar Rake</span>
+          </Button>
+        </div>
+
+        {rakeWithdrawals.length === 0 ? (
+          <EmptyState
+            icon={Banknote}
+            title="Nenhum saque de rake registrado"
+            description="Quando retirar valores do rake apurado, clique em Sacar Rake para manter o histórico separado."
+          />
+        ) : (
+          <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-zinc-800 bg-zinc-950/60 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    <th className="px-4 py-3.5">Data</th>
+                    <th className="px-4 py-3.5">Tipo</th>
+                    <th className="px-4 py-3.5">Responsável</th>
+                    <th className="px-4 py-3.5">Observações</th>
+                    <th className="px-4 py-3.5 text-right">Valor Sacado</th>
+                    <th className="px-4 py-3.5">Registrado por</th>
+                    <th className="px-4 py-3.5 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/80">
+                  {rakeWithdrawals.map((item) => (
+                    <tr
+                      key={item.id}
+                      className="transition-colors hover:bg-zinc-800/35"
+                    >
+                      <td className="px-4 py-3 text-xs whitespace-nowrap text-zinc-400">
+                        {formatDate(item.data_retirada)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <Badge variant="success">Saque de Rake</Badge>
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-zinc-100">
+                        {item.nome_socio}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-zinc-400">
+                        {item.observacoes || (
+                          <span className="text-zinc-600">—</span>
+                        )}
+                      </td>
+                      <td className="money px-4 py-3 text-right font-bold whitespace-nowrap text-amber-400">
+                        {formatCurrency(item.valor)}
+                      </td>
+                      <td className="px-4 py-3 text-xs whitespace-nowrap text-zinc-400">
+                        {item.createdByName || "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setDeletingRakeWithdrawal(item)}
+                          aria-label={`Excluir saque de rake de ${item.nome_socio}`}
+                          className="text-rose-400 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Modais */}
+      <RakeWithdrawalModal
+        key={rakeModalKey}
+        isOpen={rakeModalVisible}
+        onClose={() => setRakeModalVisible(false)}
+        managers={managers}
+        defaultDate={todayIso}
+        rakeTotal={totalHistoricRake}
+        rakeSacado={totalRakeSacado}
+        rakeDisponivel={rakeDisponivel}
+        onSuccess={() => router.refresh()}
+      />
+
+      <Modal
+        isOpen={Boolean(deletingRakeWithdrawal)}
+        onClose={
+          deletingRakeBusy ? undefined : () => setDeletingRakeWithdrawal(null)
+        }
+        title="Excluir saque de rake"
+        description="Esta ação remove o saque de rake e atualiza o rake disponível e o Financeiro."
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={deletingRakeBusy}
+              onClick={() => setDeletingRakeWithdrawal(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              size="md"
+              loading={deletingRakeBusy}
+              onClick={handleConfirmDeleteRakeWithdrawal}
+            >
+              Excluir Saque
+            </Button>
+          </>
+        }
+      >
+        {deletingRakeWithdrawal && (
+          <p className="text-sm text-zinc-300">
+            Deseja excluir o saque de rake de{" "}
+            <strong className="money text-amber-400">
+              {formatCurrency(deletingRakeWithdrawal.valor)}
+            </strong>{" "}
+            registrado para{" "}
+            <strong className="text-zinc-100">
+              {deletingRakeWithdrawal.nome_socio}
+            </strong>
+            ?
+          </p>
+        )}
+      </Modal>
+
       <OpenTableModal
         key={openModalKey}
         isOpen={openModalVisible}

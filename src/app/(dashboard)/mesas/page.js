@@ -4,31 +4,56 @@ import { requireManager } from "@/lib/auth/require-manager";
 
 export const dynamic = "force-dynamic";
 
+function getTodaySaoPauloIso() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 export default async function MesasPage() {
   const { supabase } = await requireManager();
 
-  const [tablesResult, templatesResult, profilesResult, settingsResult] =
-    await Promise.all([
-      supabase
-        .from("poker_tables")
-        .select(
-          "id, template_id, nome_mesa, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, status, rake_gerado, observacoes_abertura, observacoes_fechamento, opened_by, closed_by, opened_at, closed_at"
-        )
-        .order("opened_at", { ascending: false })
-        .limit(300),
-      supabase
-        .from("table_templates")
-        .select(
-          "id, nome_modelo, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, observacoes, created_at"
-        )
-        .order("created_at", { ascending: true }),
-      supabase.from("profiles").select("id, nome, nick"),
-      supabase
-        .from("club_settings")
-        .select("rake_padrao_percent, cucurucho_padrao")
-        .eq("id", 1)
-        .maybeSingle(),
-    ]);
+  const [
+    tablesResult,
+    templatesResult,
+    profilesResult,
+    settingsResult,
+    rakeWithdrawalsResult,
+  ] = await Promise.all([
+    supabase
+      .from("poker_tables")
+      .select(
+        "id, template_id, nome_mesa, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, status, rake_gerado, observacoes_abertura, observacoes_fechamento, opened_by, closed_by, opened_at, closed_at"
+      )
+      .order("opened_at", { ascending: false })
+      .limit(300),
+    supabase
+      .from("table_templates")
+      .select(
+        "id, nome_modelo, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, observacoes, created_at"
+      )
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("profiles")
+      .select("id, nome, nick, role, ativo")
+      .order("nome", { ascending: true }),
+    supabase
+      .from("club_settings")
+      .select("rake_padrao_percent, cucurucho_padrao")
+      .eq("id", 1)
+      .maybeSingle(),
+    supabase
+      .from("partner_withdrawals")
+      .select(
+        "id, partner_id, nome_socio, valor, data_retirada, tipo_retirada, observacoes, created_by, created_at"
+      )
+      .eq("tipo_retirada", "rake")
+      .order("data_retirada", { ascending: false })
+      .order("created_at", { ascending: false }),
+  ]);
 
   if (tablesResult.error || templatesResult.error) {
     return (
@@ -75,6 +100,15 @@ export default async function MesasPage() {
         new Date(a.closed_at || a.opened_at)
     );
 
+  const activeManagers = (profilesResult.data ?? []).filter((p) => p.ativo);
+
+  const rakeWithdrawals = (rakeWithdrawalsResult.data ?? []).map((item) => ({
+    ...item,
+    createdByName: item.created_by
+      ? (profilesMap.get(item.created_by) ?? null)
+      : null,
+  }));
+
   const defaults = {
     rake: Number(settingsResult.data?.rake_padrao_percent ?? 5),
     cucurucho: Number(settingsResult.data?.cucurucho_padrao ?? 3),
@@ -85,6 +119,9 @@ export default async function MesasPage() {
       openTables={openTables}
       closedTables={closedTables}
       templates={templatesResult.data ?? []}
+      rakeWithdrawals={rakeWithdrawals}
+      managers={activeManagers}
+      todayIso={getTodaySaoPauloIso()}
       defaults={defaults}
       serverNowIso={new Date().toISOString()}
     />

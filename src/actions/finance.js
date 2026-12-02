@@ -119,6 +119,7 @@ export async function deleteExpenseAction(id) {
   }
 
   revalidatePath("/financeiro");
+  revalidatePath("/mesas");
   revalidatePath("/dashboard");
 
   return {
@@ -134,6 +135,7 @@ export async function createWithdrawalAction(data) {
   const nomeSocio = String(data?.nome_socio ?? "").trim();
   const dataRetirada = String(data?.data_retirada ?? "").trim();
   const observacoes = String(data?.observacoes ?? "").trim();
+  const tipoRetirada = data?.tipo_retirada === "rake" ? "rake" : "socio";
   const valor = parsePositiveAmount(data?.valor);
 
   if (!nomeSocio) {
@@ -163,6 +165,7 @@ export async function createWithdrawalAction(data) {
       nome_socio: nomeSocio,
       valor,
       data_retirada: dataRetirada,
+      tipo_retirada: tipoRetirada,
       observacoes: observacoes || null,
       created_by: user.id,
     })
@@ -172,11 +175,12 @@ export async function createWithdrawalAction(data) {
   if (error) {
     return {
       ok: false,
-      error: "Não foi possível registrar a retirada do sócio. Tente novamente.",
+      error: "Não foi possível registrar a retirada. Tente novamente.",
     };
   }
 
   revalidatePath("/financeiro");
+  revalidatePath("/mesas");
   revalidatePath("/dashboard");
 
   return {
@@ -208,6 +212,7 @@ export async function deleteWithdrawalAction(id) {
   }
 
   revalidatePath("/financeiro");
+  revalidatePath("/mesas");
   revalidatePath("/dashboard");
 
   return {
