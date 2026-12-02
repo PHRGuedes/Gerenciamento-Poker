@@ -63,6 +63,23 @@ export function TransactionsClient({
     [allTransactions]
   );
 
+  const totalPixPaidWithdrawals = useMemo(
+    () =>
+      allTransactions.reduce(
+        (sum, tx) =>
+          tx.status_saque === "pago"
+            ? sum + Number(tx.valor_saque_pix ?? 0)
+            : sum,
+        0
+      ),
+    [allTransactions]
+  );
+
+  const netPixBalance = useMemo(
+    () => Math.round((totalPixReceived - totalPixPaidWithdrawals) * 100) / 100,
+    [totalPixReceived, totalPixPaidWithdrawals]
+  );
+
   function openModal(tab) {
     setModalTab(tab);
     setModalKey((prev) => prev + 1);
@@ -120,7 +137,7 @@ export function TransactionsClient({
       </header>
 
       {/* Indicadores rápidos de caixa */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="p-4">
             <p className="text-xs font-medium text-zinc-400">
@@ -154,11 +171,44 @@ export function TransactionsClient({
         <Card>
           <CardContent className="p-4">
             <p className="text-xs font-medium text-zinc-400">
-              Total Recebido em Pix
+              Saldo Líquido em Pix
             </p>
-            <p className="money mt-1 text-2xl font-bold text-emerald-400">
-              {formatCurrency(totalPixReceived)}
+            <p
+              className={`money mt-1 text-2xl font-bold ${
+                netPixBalance < 0
+                  ? "text-rose-400"
+                  : netPixBalance > 0
+                    ? "text-emerald-400"
+                    : "text-zinc-200"
+              }`}
+            >
+              {formatCurrency(netPixBalance)}
             </p>
+            <p className="mt-1 text-[11px] text-zinc-500">
+              Recebido − Saques já pagos
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-zinc-400">
+              Movimento Pix (Bruto)
+            </p>
+            <div className="mt-1.5 space-y-1 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-400">Recebido:</span>
+                <span className="money font-semibold text-emerald-400">
+                  + {formatCurrency(totalPixReceived)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-400">Saques pagos:</span>
+                <span className="money font-semibold text-rose-400">
+                  - {formatCurrency(totalPixPaidWithdrawals)}
+                </span>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>
