@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarDays,
   CheckCircle2,
   Clock,
   Coins,
@@ -31,6 +32,7 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/ToastProvider";
 import {
   formatCurrency,
+  formatDate,
   formatDateTime,
   formatDuration,
 } from "@/lib/utils/formatters";
@@ -331,6 +333,94 @@ export function DashboardClient({
           </CardContent>
         </Card>
       </div>
+
+      {/* Card de Movimentação apenas do Dia (Hoje) */}
+      <Card>
+        <CardHeader className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <CalendarDays
+              className="h-5 w-5 text-emerald-500"
+              aria-hidden="true"
+            />
+            <div>
+              <CardTitle>
+                Movimentação do Dia ({formatDate(metrics.todayIso)})
+              </CardTitle>
+              <p className="text-xs text-zinc-400">
+                Resumo exclusivo das operações registradas hoje no fuso de
+                Brasília.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="neutral">
+              {metrics.daily?.movimentacoesDiaCount ?? 0} lançamento(s) hoje
+            </Badge>
+            <Badge variant="success" className="money">
+              Rake hoje: {formatCurrency(metrics.daily?.rakeDia ?? 0)}
+            </Badge>
+          </div>
+        </CardHeader>
+
+        <CardContent>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+              <p className="text-[11px] uppercase tracking-wider text-zinc-500">
+                Fichas Enviadas Hoje
+              </p>
+              <p className="money mt-1 text-lg font-bold text-zinc-100">
+                {formatCurrency(metrics.daily?.fichasEnviadasDia ?? 0)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">
+                {metrics.daily?.enviosDiaCount ?? 0} envio(s) registrado(s)
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+              <p className="text-[11px] uppercase tracking-wider text-zinc-500">
+                Entradas Pix Hoje
+              </p>
+              <p className="money mt-1 text-lg font-bold text-emerald-400">
+                + {formatCurrency(metrics.daily?.entradasPixDia ?? 0)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">
+                Buy-ins e quitações recebidas hoje
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+              <p className="text-[11px] uppercase tracking-wider text-zinc-500">
+                Saques Pix Pagos Hoje
+              </p>
+              <p className="money mt-1 text-lg font-bold text-rose-400">
+                - {formatCurrency(metrics.daily?.saquesPagosDia ?? 0)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">
+                Transferências de saque concluídas hoje
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5">
+              <p className="text-[11px] uppercase tracking-wider text-emerald-400">
+                Saldo Líquido Pix (Hoje)
+              </p>
+              <p
+                className={`money mt-1 text-xl font-bold ${
+                  (metrics.daily?.saldoPixDia ?? 0) >= 0
+                    ? "text-emerald-400"
+                    : "text-rose-400"
+                }`}
+              >
+                {formatCurrency(metrics.daily?.saldoPixDia ?? 0)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">
+                Entradas Pix − Saques pagos hoje
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Card de Equação de Lastro */}
       <Card

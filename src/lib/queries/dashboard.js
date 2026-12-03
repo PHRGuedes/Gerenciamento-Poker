@@ -2,6 +2,20 @@ function round2(value) {
   return Math.round((Number(value) || 0) * 100) / 100;
 }
 
+const saoPauloDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function getSaoPauloDateIso(dateInput) {
+  if (!dateInput) return "";
+  const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(date.getTime())) return "";
+  return saoPauloDateFormatter.format(date);
+}
+
 /**
  * Calcula os indicadores executivos e listas operacionais do Dashboard a partir
  * dos dados crus retornados pelo Supabase. Função pura para facilitar auditoria.
@@ -15,6 +29,7 @@ export function computeDashboardMetrics({
   withdrawals = [],
   clubSettings = null,
   profiles = [],
+  todayIso = getSaoPauloDateIso(new Date()),
 }) {
   const playersMap = new Map(players.map((p) => [p.id, p]));
   const profilesMap = new Map(
@@ -25,19 +40,52 @@ export function computeDashboardMetrics({
   let saquesPagos = 0;
   let saquesPendentes = 0;
 
+  let fichasEnviadasDia = 0;
+  let enviosDiaCount = 0;
+  let entradasPixDia = 0;
+  let saquesPagosDia = 0;
+  let movimentacoesDiaCount = 0;
+
   transactions.forEach((tx) => {
     const valor = Number(tx.valor ?? 0);
     const recebidoPix = Number(tx.valor_recebido_pix ?? 0);
+    const createdToday = getSaoPauloDateIso(tx.created_at) === todayIso;
+
+    if (createdToday) {
+      movimentacoesDiaCount += 1;
+    }
 
     if (tx.tipo === "buyin_pix" || tx.tipo === "pagamento_fiado") {
-      entradasPix += Math.max(valor, recebidoPix);
+      const amount = Math.max(valor, recebidoPix);
+      entradasPix += amount;
+      if (createdToday) {
+        entradasPixDia += amount;
+      }
     } else if (tx.tipo === "buyin_fiado" && recebidoPix > 0) {
-      // Caso um card fiado tenha sido quitado com 1 clique via marcar_entrada_paga
+      // Caso um card fiado tenha sido quitado com 1 clique via marcar_entrada_paga ou pago parcial
       entradasPix += recebidoPix;
+      if (
+        getSaoPauloDateIso(tx.pagamento_confirmado_at || tx.created_at) ===
+        todayIso
+      ) {
+        entradasPixDia += recebidoPix;
+      }
+    }
+
+    if (
+      (tx.tipo === "buyin_pix" || tx.tipo === "buyin_fiado") &&
+      createdToday
+    ) {
+      fichasEnviadasDia += valor;
+      enviosDiaCount += 1;
     }
 
     if (tx.status_saque === "pago") {
-      saquesPagos += Number(tx.valor_saque_pix ?? 0);
+      const saqueValor = Number(tx.valor_saque_pix ?? 0);
+      saquesPagos += saqueValor;
+      if (getSaoPauloDateIso(tx.paid_at || tx.created_at) === todayIso) {
+        saquesPagosDia += saqueValor;
+      }
     } else if (tx.status_saque === "pendente") {
       saquesPendentes += Number(tx.valor_saque_pix ?? 0);
     }
@@ -75,6 +123,16 @@ export function computeDashboardMetrics({
   const rakeAcumulado = round2(
     tables
       .filter((t) => t.status === "encerrada")
+      .reduce((sum, t) => sum + Number(t.rake_gerado ?? 0), 0)
+  );
+
+  const rakeDia = round2(
+    tables
+      .filter(
+        (t) =>
+          t.status === "encerrada" &&
+          getSaoPauloDateIso(t.closed_at || t.opened_at) === todayIso
+      )
       .reduce((sum, t) => sum + Number(t.rake_gerado ?? 0), 0)
   );
 
@@ -126,6 +184,16 @@ export function computeDashboardMetrics({
       pendingWithdrawalsCount: allPendingWithdrawals.length,
       openTablesCount: openTables.length,
       debtorsCount: debtors.length,
+      todayIso,
+      daily: {
+        fichasEnviadasDia: round2(fichasEnviadasDia),
+        enviosDiaCount,
+        entradasPixDia: round2(entradasPixDia),
+        saquesPagosDia: round2(saquesPagosDia),
+        saldoPixDia: round2(entradasPixDia - saquesPagosDia),
+        rakeDia,
+        movimentacoesDiaCount,
+      },
     },
     activePlayers: players.filter((p) => p.ativo),
     openTables,
@@ -165,13 +233,13 @@ export async function getDashboardMetrics(supabase) {
     supabase
       .from("transactions")
       .select(
-        "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_ou_abatido, valor_recebido_pix, observacoes, created_by, paid_by, created_at"
+        "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_ou_abatido, valor_recebido_pix, observacoes, created_by, paid_by, paid_at, pagamento_confirmado_at, created_at"
       )
       .order("created_at", { ascending: false }),
     supabase
       .from("poker_tables")
       .select(
-        "id, template_id, nome_mesa, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, status, rake_gerado, observacoes_abertura, opened_by, opened_at"
+        "id, template_id, nome_mesa, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, status, rake_gerado, observacoes_abertura, opened_by, opened_at, closed_at"
       )
       .order("opened_at", { ascending: false }),
     supabase
