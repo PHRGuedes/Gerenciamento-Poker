@@ -22,6 +22,12 @@ export function PlayersClient({
   const toast = useToast();
 
   const [players, setPlayers] = useState(initialPlayers);
+  const [prevInitialPlayers, setPrevInitialPlayers] = useState(initialPlayers);
+
+  if (initialPlayers !== prevInitialPlayers) {
+    setPrevInitialPlayers(initialPlayers);
+    setPlayers(initialPlayers);
+  }
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState(() =>
     VALID_FILTERS.has(initialStatusFilter) ? initialStatusFilter : "todos"

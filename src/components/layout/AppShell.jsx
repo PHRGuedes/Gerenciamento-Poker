@@ -1,9 +1,11 @@
 import { MobileHeader } from "@/components/layout/MobileHeader";
+import { RealtimeSync } from "@/components/layout/RealtimeSync";
 import { Sidebar } from "@/components/layout/Sidebar";
 
 export function AppShell({ profile, userEmail, children }) {
   return (
     <div className="flex min-h-screen w-full flex-col bg-zinc-950 text-zinc-100">
+      <RealtimeSync />
       <Sidebar profile={profile} userEmail={userEmail} />
 
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">

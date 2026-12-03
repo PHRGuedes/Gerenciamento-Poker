@@ -18,6 +18,7 @@ export function TransactionsClient({
   pendingWithdrawals,
   allTransactions,
   caixaSummary = null,
+  auditLogs = [],
 }) {
   const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
@@ -242,6 +243,7 @@ export function TransactionsClient({
       <TransactionsTable
         transactions={allTransactions}
         players={allPlayers}
+        auditLogs={auditLogs}
         onActionSuccess={handleRefresh}
       />
 

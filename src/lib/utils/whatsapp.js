@@ -1,4 +1,8 @@
-import { formatCurrency, formatDateTime } from "@/lib/utils/formatters";
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+} from "@/lib/utils/formatters";
 
 const TRANSACTION_TYPE_LABELS = {
   buyin_pix: "Buy-in Pix",
@@ -151,4 +155,40 @@ export function buildPlayerStatementWhatsAppUrl({
   }
 
   return `https://wa.me/${sanitizedPhone}?text=${encodedMessage}`;
+}
+
+/**
+ * Monta o resumo de fechamento diário para enviar no grupo dos sócios via WhatsApp.
+ */
+export function buildDailyClosingMessage({ metrics, clubSettings = null }) {
+  const clubName = clubSettings?.nome_clube || "Clube do Ph";
+  const clubSupremaId = clubSettings?.id_suprema || "66724";
+  const daily = metrics?.daily ?? {};
+
+  const lines = [
+    `*${clubName}* (Suprema • ID ${clubSupremaId})`,
+    `*Fechamento do Dia — ${formatDate(metrics?.todayIso)}*`,
+    "",
+    `*Movimentação de Hoje:*`,
+    `• Lançamentos hoje: ${daily.movimentacoesDiaCount ?? 0}`,
+    `• Fichas enviadas: ${formatCurrency(daily.fichasEnviadasDia ?? 0)} (${daily.enviosDiaCount ?? 0} envios)`,
+    `• Entradas Pix hoje: + ${formatCurrency(daily.entradasPixDia ?? 0)}`,
+    `• Saques Pix pagos hoje: - ${formatCurrency(daily.saquesPagosDia ?? 0)}`,
+    `• Saldo líquido Pix (hoje): *${formatCurrency(daily.saldoPixDia ?? 0)}*`,
+    `• Rake gerado hoje: *${formatCurrency(daily.rakeDia ?? 0)}*`,
+    "",
+    `*Posição Geral Agora:*`,
+    `• Caixa Real (Pix): *${formatCurrency(metrics?.caixaRealPix ?? 0)}*`,
+    `• Fiado a receber: ${formatCurrency(metrics?.totalAReceberFiado ?? 0)} (${metrics?.debtorsCount ?? 0} jogador(es))`,
+    `• Saques pendentes: ${formatCurrency(metrics?.saquesPendentes ?? 0)} (${metrics?.pendingWithdrawalsCount ?? 0})`,
+    `• Lastro calculado: *${formatCurrency(metrics?.lastroCalculado ?? 0)}*`,
+    `• Lucro líquido acumulado: ${formatCurrency(metrics?.lucroLiquidoAcumulado ?? 0)}`,
+  ];
+
+  return lines.join("\n");
+}
+
+export function buildDailyClosingWhatsAppUrl({ metrics, clubSettings = null }) {
+  const message = buildDailyClosingMessage({ metrics, clubSettings });
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }

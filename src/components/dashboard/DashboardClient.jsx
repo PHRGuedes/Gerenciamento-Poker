@@ -7,9 +7,11 @@ import {
   AlertTriangle,
   ArrowRight,
   CalendarDays,
+  Check,
   CheckCircle2,
   Clock,
   Coins,
+  Copy,
   ExternalLink,
   MessageCircle,
   Plus,
@@ -36,7 +38,11 @@ import {
   formatDateTime,
   formatDuration,
 } from "@/lib/utils/formatters";
-import { buildPlayerStatementWhatsAppUrl } from "@/lib/utils/whatsapp";
+import {
+  buildDailyClosingMessage,
+  buildDailyClosingWhatsAppUrl,
+  buildPlayerStatementWhatsAppUrl,
+} from "@/lib/utils/whatsapp";
 
 const TX_TYPE_META = {
   buyin_pix: { label: "Buy-in Pix", variant: "success" },
@@ -82,7 +88,20 @@ export function DashboardClient({
 
   const [confirmingWithdrawal, setConfirmingWithdrawal] = useState(null);
   const [confirmingBusy, setConfirmingBusy] = useState(false);
+  const [copiedDaily, setCopiedDaily] = useState(false);
   const confirmLock = useRef(false);
+
+  async function handleCopyDailyClosing() {
+    try {
+      const text = buildDailyClosingMessage({ metrics, clubSettings });
+      await navigator.clipboard.writeText(text);
+      setCopiedDaily(true);
+      toast.success("Resumo de fechamento do dia copiado!");
+      setTimeout(() => setCopiedDaily(false), 2000);
+    } catch {
+      toast.error("Não foi possível copiar o resumo do dia.");
+    }
+  }
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -360,6 +379,28 @@ export function DashboardClient({
             <Badge variant="success" className="money">
               Rake hoje: {formatCurrency(metrics.daily?.rakeDia ?? 0)}
             </Badge>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleCopyDailyClosing}
+            >
+              {copiedDaily ? (
+                <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{copiedDaily ? "Copiado!" : "Copiar Resumo"}</span>
+            </Button>
+            <a
+              href={buildDailyClosingWhatsAppUrl({ metrics, clubSettings })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20"
+            >
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>WhatsApp</span>
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
           </div>
         </CardHeader>
 

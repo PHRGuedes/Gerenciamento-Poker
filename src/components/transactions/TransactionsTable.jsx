@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { BookOpen, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { BookOpen, History, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { deleteTransactionAction } from "@/actions/transactions";
 import { EditTransactionModal } from "@/components/transactions/EditTransactionModal";
 import { Badge } from "@/components/ui/Badge";
@@ -38,6 +38,7 @@ const PAGE_SIZE = 50;
 export function TransactionsTable({
   transactions,
   players,
+  auditLogs = [],
   onActionSuccess,
 }) {
   const toast = useToast();
@@ -51,6 +52,7 @@ export function TransactionsTable({
   const [editModalKey, setEditModalKey] = useState(0);
   const [deletingTx, setDeletingTx] = useState(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
   const deleteLock = useRef(false);
 
   const hasFilters =
@@ -139,12 +141,23 @@ export function TransactionsTable({
           </p>
         </div>
 
-        {hasFilters && (
-          <Button variant="ghost" size="sm" onClick={resetFilters}>
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Limpar filtros</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setAuditModalOpen(true)}
+          >
+            <History className="h-3.5 w-3.5 text-zinc-300" aria-hidden="true" />
+            <span>Histórico de Alterações ({auditLogs.length})</span>
           </Button>
-        )}
+
+          {hasFilters && (
+            <Button variant="ghost" size="sm" onClick={resetFilters}>
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Limpar filtros</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -524,6 +537,114 @@ export function TransactionsTable({
           )}
         </>
       )}
+
+      {/* Modal de Histórico de Alterações e Exclusões */}
+      <Modal
+        isOpen={auditModalOpen}
+        onClose={() => setAuditModalOpen(false)}
+        title="Histórico de Edições e Exclusões"
+        description="Registro automático de quem alterou ou excluiu lançamentos no livro-razão."
+        size="lg"
+        footer={
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => setAuditModalOpen(false)}
+          >
+            Fechar
+          </Button>
+        }
+      >
+        {auditLogs.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 px-4 py-8 text-center text-xs text-zinc-500">
+            Nenhuma edição ou exclusão registrada até o momento.
+          </div>
+        ) : (
+          <div className="max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
+            {auditLogs.map((log) => {
+              const oldData = log.dados_anteriores ?? {};
+              const newData = log.dados_novos ?? null;
+              const isDelete = log.acao === "exclusao";
+
+              return (
+                <div
+                  key={log.id}
+                  className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={isDelete ? "danger" : "warning"}>
+                        {isDelete ? "Exclusão" : "Edição"}
+                      </Badge>
+                      <span className="font-semibold text-zinc-100">
+                        {log.player_nick || log.player_nome || "Jogador"}
+                      </span>
+                    </div>
+                    <span className="text-zinc-500">
+                      {formatDateTime(log.performed_at)} •{" "}
+                      <strong className="text-zinc-300">
+                        {log.performedByName || "Gestor"}
+                      </strong>
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/70 p-2.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Antes
+                      </p>
+                      <p className="mt-1 text-zinc-300">
+                        {TYPE_META[oldData.tipo]?.label ?? oldData.tipo} •{" "}
+                        <span className="money font-bold text-zinc-100">
+                          {formatCurrency(oldData.valor)}
+                        </span>
+                      </p>
+                      {Number(oldData.valor_pago_inicial ?? 0) > 0 &&
+                        oldData.tipo === "buyin_fiado" && (
+                          <p className="money text-[11px] text-emerald-400">
+                            Pago parcial:{" "}
+                            {formatCurrency(oldData.valor_pago_inicial)}
+                          </p>
+                        )}
+                      {oldData.observacoes && (
+                        <p className="mt-0.5 truncate text-zinc-500">
+                          {oldData.observacoes}
+                        </p>
+                      )}
+                    </div>
+
+                    {newData && (
+                      <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-2.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                          Depois
+                        </p>
+                        <p className="mt-1 text-zinc-200">
+                          {TYPE_META[newData.tipo]?.label ?? newData.tipo} •{" "}
+                          <span className="money font-bold text-emerald-300">
+                            {formatCurrency(newData.valor)}
+                          </span>
+                        </p>
+                        {Number(newData.valor_pago_inicial ?? 0) > 0 &&
+                          newData.tipo === "buyin_fiado" && (
+                            <p className="money text-[11px] text-emerald-400">
+                              Pago parcial:{" "}
+                              {formatCurrency(newData.valor_pago_inicial)}
+                            </p>
+                          )}
+                        {newData.observacoes && (
+                          <p className="mt-0.5 truncate text-zinc-400">
+                            {newData.observacoes}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Modal>
 
       {/* Modal de Edição */}
       {editingTx && (

@@ -17,6 +17,7 @@ export default async function MovimentacoesPage() {
     pendingWithdrawalsResult,
     profilesResult,
     summaryResult,
+    auditLogsResult,
   ] = await Promise.all([
     supabase
       .from("players")
@@ -42,6 +43,13 @@ export default async function MovimentacoesPage() {
       .order("created_at", { ascending: true }),
     supabase.from("profiles").select("id, nome, nick"),
     supabase.rpc("get_caixa_summary"),
+    supabase
+      .from("transaction_audit_logs")
+      .select(
+        "id, transaction_id, player_id, player_nick, player_nome, acao, dados_anteriores, dados_novos, performed_by, performed_at"
+      )
+      .order("performed_at", { ascending: false })
+      .limit(100),
   ]);
 
   if (
@@ -122,6 +130,13 @@ export default async function MovimentacoesPage() {
     enrichTransaction
   );
 
+  const auditLogs = (auditLogsResult.data ?? []).map((log) => ({
+    ...log,
+    performedByName: log.performed_by
+      ? (profilesMap.get(log.performed_by) ?? null)
+      : null,
+  }));
+
   return (
     <TransactionsClient
       activePlayers={activePlayers}
@@ -130,6 +145,7 @@ export default async function MovimentacoesPage() {
       pendingWithdrawals={pendingWithdrawals}
       allTransactions={enrichedTransactions}
       caixaSummary={summaryResult.data ?? null}
+      auditLogs={auditLogs}
     />
   );
 }
