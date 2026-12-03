@@ -17,6 +17,7 @@ export function TransactionsClient({
   sentChipEntries,
   pendingWithdrawals,
   allTransactions,
+  caixaSummary = null,
 }) {
   const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
@@ -31,49 +32,61 @@ export function TransactionsClient({
     [sentChipEntries]
   );
 
-  const totalUnpaidAmount = useMemo(
-    () =>
-      pendingCards.reduce(
-        (sum, entry) =>
-          sum +
-          Math.max(
-            0,
-            Number(entry.valor ?? 0) - Number(entry.valor_pago_ou_abatido ?? 0)
-          ),
-        0
-      ),
-    [pendingCards]
-  );
+  const pendingCardsCount = caixaSummary
+    ? Number(caixaSummary.pending_cards_count ?? 0)
+    : pendingCards.length;
 
-  const totalPendingWithdrawals = useMemo(
-    () =>
-      pendingWithdrawals.reduce(
-        (sum, tx) => sum + Number(tx.valor_saque_pix ?? 0),
-        0
-      ),
-    [pendingWithdrawals]
-  );
+  const totalUnpaidAmount = useMemo(() => {
+    if (caixaSummary) {
+      return Number(caixaSummary.total_unpaid_amount ?? 0);
+    }
+    return pendingCards.reduce(
+      (sum, entry) =>
+        sum +
+        Math.max(
+          0,
+          Number(entry.valor ?? 0) - Number(entry.valor_pago_ou_abatido ?? 0)
+        ),
+      0
+    );
+  }, [caixaSummary, pendingCards]);
 
-  const totalPixReceived = useMemo(
-    () =>
-      allTransactions.reduce(
-        (sum, tx) => sum + Number(tx.valor_recebido_pix ?? 0),
-        0
-      ),
-    [allTransactions]
-  );
+  const pendingWithdrawalsCount = caixaSummary
+    ? Number(caixaSummary.pending_withdrawals_count ?? 0)
+    : pendingWithdrawals.length;
 
-  const totalPixPaidWithdrawals = useMemo(
-    () =>
-      allTransactions.reduce(
-        (sum, tx) =>
-          tx.status_saque === "pago"
-            ? sum + Number(tx.valor_saque_pix ?? 0)
-            : sum,
-        0
-      ),
-    [allTransactions]
-  );
+  const totalPendingWithdrawals = useMemo(() => {
+    if (caixaSummary) {
+      return Number(caixaSummary.total_pending_withdrawals ?? 0);
+    }
+    return pendingWithdrawals.reduce(
+      (sum, tx) => sum + Number(tx.valor_saque_pix ?? 0),
+      0
+    );
+  }, [caixaSummary, pendingWithdrawals]);
+
+  const totalPixReceived = useMemo(() => {
+    if (caixaSummary) {
+      return Number(caixaSummary.total_pix_received ?? 0);
+    }
+    return allTransactions.reduce(
+      (sum, tx) => sum + Number(tx.valor_recebido_pix ?? 0),
+      0
+    );
+  }, [caixaSummary, allTransactions]);
+
+  const totalPixPaidWithdrawals = useMemo(() => {
+    if (caixaSummary) {
+      return Number(caixaSummary.total_pix_paid_withdrawals ?? 0);
+    }
+    return allTransactions.reduce(
+      (sum, tx) =>
+        tx.status_saque === "pago"
+          ? sum + Number(tx.valor_saque_pix ?? 0)
+          : sum,
+      0
+    );
+  }, [caixaSummary, allTransactions]);
 
   const netPixBalance = useMemo(
     () => Math.round((totalPixReceived - totalPixPaidWithdrawals) * 100) / 100,
@@ -141,7 +154,7 @@ export function TransactionsClient({
         <Card>
           <CardContent className="p-4">
             <p className="text-xs font-medium text-zinc-400">
-              Cards Não Pagos ({pendingCards.length})
+              Cards Não Pagos ({pendingCardsCount})
             </p>
             <p
               className={`money mt-1 text-2xl font-bold ${
@@ -156,7 +169,7 @@ export function TransactionsClient({
         <Card>
           <CardContent className="p-4">
             <p className="text-xs font-medium text-zinc-400">
-              Saques Pix Pendentes ({pendingWithdrawals.length})
+              Saques Pix Pendentes ({pendingWithdrawalsCount})
             </p>
             <p
               className={`money mt-1 text-2xl font-bold ${

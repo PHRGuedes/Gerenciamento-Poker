@@ -4,29 +4,53 @@ import { requireManager } from "@/lib/auth/require-manager";
 
 export const dynamic = "force-dynamic";
 
+const TX_SELECT =
+  "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_inicial, valor_pago_ou_abatido, valor_recebido_pix, marcado_pago_direto, gerar_saque_pix, metodo_quitacao_card, observacoes, created_by, paid_by, paid_at, pagamento_confirmado_at, pagamento_confirmado_by, created_at";
+
 export default async function MovimentacoesPage() {
   const { supabase } = await requireManager();
 
-  const [playersResult, transactionsResult, profilesResult] = await Promise.all(
-    [
-      supabase
-        .from("players")
-        .select(
-          "id, nome, nick, id_suprema, telefone, funcao, limite_fiado, saldo_atual, ativo"
-        )
-        .order("nick", { ascending: true }),
-      supabase
-        .from("transactions")
-        .select(
-          "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_inicial, valor_pago_ou_abatido, valor_recebido_pix, marcado_pago_direto, gerar_saque_pix, metodo_quitacao_card, observacoes, created_by, paid_by, paid_at, pagamento_confirmado_at, pagamento_confirmado_by, created_at"
-        )
-        .order("created_at", { ascending: false })
-        .limit(300),
-      supabase.from("profiles").select("id, nome, nick"),
-    ]
-  );
+  const [
+    playersResult,
+    recentTxResult,
+    pendingCardsResult,
+    pendingWithdrawalsResult,
+    profilesResult,
+    summaryResult,
+  ] = await Promise.all([
+    supabase
+      .from("players")
+      .select(
+        "id, nome, nick, id_suprema, telefone, funcao, limite_fiado, saldo_atual, ativo"
+      )
+      .order("nick", { ascending: true }),
+    supabase
+      .from("transactions")
+      .select(TX_SELECT)
+      .order("created_at", { ascending: false })
+      .limit(300),
+    supabase
+      .from("transactions")
+      .select(TX_SELECT)
+      .eq("tipo", "buyin_fiado")
+      .eq("status_pagamento", "pendente")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("transactions")
+      .select(TX_SELECT)
+      .eq("status_saque", "pendente")
+      .order("created_at", { ascending: true }),
+    supabase.from("profiles").select("id, nome, nick"),
+    supabase.rpc("get_caixa_summary"),
+  ]);
 
-  if (playersResult.error || transactionsResult.error) {
+  if (
+    playersResult.error ||
+    recentTxResult.error ||
+    pendingCardsResult.error ||
+    pendingWithdrawalsResult.error ||
+    summaryResult.error
+  ) {
     return (
       <div
         role="alert"
@@ -41,8 +65,7 @@ export default async function MovimentacoesPage() {
             Não foi possível carregar os dados de Caixa e Fichas.
           </p>
           <p className="mt-1 text-xs text-rose-300/80">
-            Verifique se a migration 006 foi aplicada no Supabase e recarregue a
-            página.
+            Verifique a conexão com o Supabase e recarregue a página.
           </p>
         </div>
       </div>
@@ -51,7 +74,6 @@ export default async function MovimentacoesPage() {
 
   const allPlayers = playersResult.data ?? [];
   const activePlayers = allPlayers.filter((p) => p.ativo);
-  const rawTransactions = transactionsResult.data ?? [];
   const profiles = profilesResult.data ?? [];
 
   const playersMap = new Map(allPlayers.map((p) => [p.id, p]));
@@ -59,32 +81,46 @@ export default async function MovimentacoesPage() {
     profiles.map((prof) => [prof.id, prof.nick || prof.nome])
   );
 
-  const enrichedTransactions = rawTransactions.map((tx) => ({
-    ...tx,
-    player: playersMap.get(tx.player_id) ?? null,
-    createdByName: tx.created_by
-      ? (profilesMap.get(tx.created_by) ?? null)
-      : null,
-    paidByName: tx.paid_by ? (profilesMap.get(tx.paid_by) ?? null) : null,
-    confirmedByName: tx.pagamento_confirmado_by
-      ? (profilesMap.get(tx.pagamento_confirmado_by) ?? null)
-      : null,
-  }));
+  function enrichTransaction(tx) {
+    return {
+      ...tx,
+      player: playersMap.get(tx.player_id) ?? null,
+      createdByName: tx.created_by
+        ? (profilesMap.get(tx.created_by) ?? null)
+        : null,
+      paidByName: tx.paid_by ? (profilesMap.get(tx.paid_by) ?? null) : null,
+      confirmedByName: tx.pagamento_confirmado_by
+        ? (profilesMap.get(tx.pagamento_confirmado_by) ?? null)
+        : null,
+    };
+  }
 
-  // Cards de Fichas Enviadas: pendentes primeiro, depois mais recentes
-  const sentChipEntries = enrichedTransactions
-    .filter((tx) => tx.tipo === "buyin_pix" || tx.tipo === "buyin_fiado")
-    .sort((a, b) => {
-      const aPending = a.status_pagamento === "pendente" ? 0 : 1;
-      const bPending = b.status_pagamento === "pendente" ? 0 : 1;
-      if (aPending !== bPending) return aPending - bPending;
-      return new Date(b.created_at) - new Date(a.created_at);
-    });
+  const enrichedTransactions = (recentTxResult.data ?? []).map(enrichTransaction);
 
-  // Fila de saques pendentes: mais antigos primeiro (prioridade de pagamento)
-  const pendingWithdrawals = enrichedTransactions
-    .filter((tx) => tx.status_saque === "pendente")
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  // Garante todos os cards pendentes (mesmo acima de 300 lançamentos) + os recentes pagos/descontados
+  const sentChipMap = new Map();
+  (pendingCardsResult.data ?? []).forEach((tx) => {
+    sentChipMap.set(tx.id, enrichTransaction(tx));
+  });
+  enrichedTransactions.forEach((tx) => {
+    if (
+      (tx.tipo === "buyin_pix" || tx.tipo === "buyin_fiado") &&
+      !sentChipMap.has(tx.id)
+    ) {
+      sentChipMap.set(tx.id, tx);
+    }
+  });
+
+  const sentChipEntries = Array.from(sentChipMap.values()).sort((a, b) => {
+    const aPending = a.status_pagamento === "pendente" ? 0 : 1;
+    const bPending = b.status_pagamento === "pendente" ? 0 : 1;
+    if (aPending !== bPending) return aPending - bPending;
+    return new Date(b.created_at) - new Date(a.created_at);
+  });
+
+  const pendingWithdrawals = (pendingWithdrawalsResult.data ?? []).map(
+    enrichTransaction
+  );
 
   return (
     <TransactionsClient
@@ -93,6 +129,7 @@ export default async function MovimentacoesPage() {
       sentChipEntries={sentChipEntries}
       pendingWithdrawals={pendingWithdrawals}
       allTransactions={enrichedTransactions}
+      caixaSummary={summaryResult.data ?? null}
     />
   );
 }

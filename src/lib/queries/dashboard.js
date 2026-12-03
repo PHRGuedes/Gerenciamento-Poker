@@ -211,19 +211,25 @@ export function computeDashboardMetrics({
 }
 
 /**
- * Consulta todos os dados necessários para o Dashboard Executivo em paralelo (Promise.all).
+ * Consulta métricas agregadas no PostgreSQL (via RPC) e apenas os registros
+ * operacionais ativos em paralelo (Promise.all), evitando baixar todo o histórico.
  */
 export async function getDashboardMetrics(supabase) {
+  const txSelect =
+    "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_ou_abatido, valor_recebido_pix, observacoes, created_by, paid_by, paid_at, pagamento_confirmado_at, created_at";
+
   const [
+    summaryResult,
     playersResult,
-    transactionsResult,
-    tablesResult,
+    openTablesResult,
     templatesResult,
-    expensesResult,
-    withdrawalsResult,
+    pendingWithdrawalsResult,
+    pendingChipEntriesResult,
+    recentTransactionsResult,
     settingsResult,
     profilesResult,
   ] = await Promise.all([
+    supabase.rpc("get_dashboard_summary"),
     supabase
       .from("players")
       .select(
@@ -231,16 +237,11 @@ export async function getDashboardMetrics(supabase) {
       )
       .order("nick", { ascending: true }),
     supabase
-      .from("transactions")
-      .select(
-        "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_ou_abatido, valor_recebido_pix, observacoes, created_by, paid_by, paid_at, pagamento_confirmado_at, created_at"
-      )
-      .order("created_at", { ascending: false }),
-    supabase
       .from("poker_tables")
       .select(
-        "id, template_id, nome_mesa, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, status, rake_gerado, observacoes_abertura, opened_by, opened_at, closed_at"
+        "id, template_id, nome_mesa, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, status, rake_gerado, observacoes_abertura, opened_by, opened_at"
       )
+      .eq("status", "aberta")
       .order("opened_at", { ascending: false }),
     supabase
       .from("table_templates")
@@ -248,8 +249,23 @@ export async function getDashboardMetrics(supabase) {
         "id, nome_modelo, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, observacoes"
       )
       .order("created_at", { ascending: true }),
-    supabase.from("expenses").select("id, valor"),
-    supabase.from("partner_withdrawals").select("id, valor"),
+    supabase
+      .from("transactions")
+      .select(txSelect)
+      .eq("status_saque", "pendente")
+      .order("created_at", { ascending: true })
+      .limit(5),
+    supabase
+      .from("transactions")
+      .select(txSelect)
+      .eq("tipo", "buyin_fiado")
+      .eq("status_pagamento", "pendente")
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("transactions")
+      .select(txSelect)
+      .order("created_at", { ascending: false })
+      .limit(8),
     supabase
       .from("club_settings")
       .select(
@@ -261,12 +277,13 @@ export async function getDashboardMetrics(supabase) {
   ]);
 
   const firstError =
+    summaryResult.error ||
     playersResult.error ||
-    transactionsResult.error ||
-    tablesResult.error ||
+    openTablesResult.error ||
     templatesResult.error ||
-    expensesResult.error ||
-    withdrawalsResult.error ||
+    pendingWithdrawalsResult.error ||
+    pendingChipEntriesResult.error ||
+    recentTransactionsResult.error ||
     settingsResult.error;
 
   if (firstError) {
@@ -276,19 +293,111 @@ export async function getDashboardMetrics(supabase) {
     };
   }
 
-  const computed = computeDashboardMetrics({
-    players: playersResult.data ?? [],
-    transactions: transactionsResult.data ?? [],
-    tables: tablesResult.data ?? [],
-    templates: templatesResult.data ?? [],
-    expenses: expensesResult.data ?? [],
-    withdrawals: withdrawalsResult.data ?? [],
-    clubSettings: settingsResult.data ?? null,
-    profiles: profilesResult.data ?? [],
-  });
+  const summary = summaryResult.data ?? {};
+  const players = playersResult.data ?? [];
+  const profiles = profilesResult.data ?? [];
+  const clubSettings = settingsResult.data ?? null;
+
+  const playersMap = new Map(players.map((p) => [p.id, p]));
+  const profilesMap = new Map(
+    profiles.map((prof) => [prof.id, prof.nick || prof.nome])
+  );
+
+  function enrichTransaction(tx) {
+    return {
+      ...tx,
+      player: playersMap.get(tx.player_id) ?? null,
+      createdByName: tx.created_by
+        ? (profilesMap.get(tx.created_by) ?? null)
+        : null,
+    };
+  }
+
+  const entradasPix = Number(summary.entradas_pix ?? 0);
+  const saquesPagos = Number(summary.saques_pagos ?? 0);
+  const saquesPendentes = round2(summary.saques_pendentes ?? 0);
+  const rakeAcumulado = round2(summary.rake_acumulado ?? 0);
+  const totalDespesas = round2(summary.total_despesas ?? 0);
+  const totalRetiradas = round2(summary.total_retiradas ?? 0);
+
+  const caixaRealPix = round2(
+    entradasPix - saquesPagos - totalDespesas - totalRetiradas
+  );
+
+  const debtors = players
+    .filter((p) => Number(p.saldo_atual ?? 0) < 0)
+    .sort((a, b) => Number(a.saldo_atual) - Number(b.saldo_atual));
+
+  const totalAReceberFiado = round2(
+    debtors.reduce((sum, p) => sum + Math.abs(Number(p.saldo_atual ?? 0)), 0)
+  );
+
+  const lucroLiquidoAcumulado = round2(rakeAcumulado - totalDespesas);
+  const lucroDisponivelPosRetiradas = round2(
+    lucroLiquidoAcumulado - totalRetiradas
+  );
+
+  const lastroCalculado = round2(
+    caixaRealPix + totalAReceberFiado - saquesPendentes
+  );
+  const alertaLiquidez = caixaRealPix < saquesPendentes;
+  const deficitLiquidez = alertaLiquidez
+    ? round2(saquesPendentes - caixaRealPix)
+    : 0;
+
+  const openTables = (openTablesResult.data ?? []).map((t) => ({
+    ...t,
+    openedByName: t.opened_by ? (profilesMap.get(t.opened_by) ?? null) : null,
+  }));
+
+  const entradasPixDia = round2(summary.entradas_pix_dia ?? 0);
+  const saquesPagosDia = round2(summary.saques_pagos_dia ?? 0);
 
   return {
     ok: true,
-    ...computed,
+    metrics: {
+      caixaRealPix,
+      totalAReceberFiado,
+      saquesPendentes,
+      lucroLiquidoAcumulado,
+      lucroDisponivelPosRetiradas,
+      rakeAcumulado,
+      totalDespesas,
+      totalRetiradas,
+      lastroCalculado,
+      alertaLiquidez,
+      deficitLiquidez,
+      pendingWithdrawalsCount: Number(summary.pending_withdrawals_count ?? 0),
+      openTablesCount: openTables.length,
+      debtorsCount: debtors.length,
+      todayIso: summary.today_iso || getSaoPauloDateIso(new Date()),
+      daily: {
+        fichasEnviadasDia: round2(summary.fichas_enviadas_dia ?? 0),
+        enviosDiaCount: Number(summary.envios_dia_count ?? 0),
+        entradasPixDia,
+        saquesPagosDia,
+        saldoPixDia: round2(entradasPixDia - saquesPagosDia),
+        rakeDia: round2(summary.rake_dia ?? 0),
+        movimentacoesDiaCount: Number(summary.movimentacoes_dia_count ?? 0),
+      },
+    },
+    activePlayers: players.filter((p) => p.ativo),
+    openTables,
+    templates: templatesResult.data ?? [],
+    pendingWithdrawals: (pendingWithdrawalsResult.data ?? []).map(
+      enrichTransaction
+    ),
+    pendingChipEntries: (pendingChipEntriesResult.data ?? []).map(
+      enrichTransaction
+    ),
+    debtors,
+    recentTransactions: (recentTransactionsResult.data ?? []).map(
+      enrichTransaction
+    ),
+    clubSettings,
+    defaults: {
+      rake: Number(clubSettings?.rake_padrao_percent ?? 5),
+      cucurucho: Number(clubSettings?.cucurucho_padrao ?? 3),
+    },
   };
 }
