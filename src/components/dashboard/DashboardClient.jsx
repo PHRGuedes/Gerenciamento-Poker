@@ -9,6 +9,8 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Coins,
   Copy,
@@ -89,7 +91,17 @@ export function DashboardClient({
   const [confirmingWithdrawal, setConfirmingWithdrawal] = useState(null);
   const [confirmingBusy, setConfirmingBusy] = useState(false);
   const [copiedDaily, setCopiedDaily] = useState(false);
+  const [expandedSections, setExpandedSections] = useState({
+    tables: false,
+    withdrawals: false,
+    debtors: false,
+    recent: false,
+  });
   const confirmLock = useRef(false);
+
+  function toggleSection(key) {
+    setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
 
   async function handleCopyDailyClosing() {
     try {
@@ -617,46 +629,71 @@ export function DashboardClient({
                   </Button>
                 </div>
               ) : (
-                openTables.map((table) => (
-                  <div
-                    key={table.id}
-                    className="flex flex-col gap-3 rounded-xl border border-amber-400/30 bg-zinc-950/75 p-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400"
-                          aria-hidden="true"
-                        />
-                        <p className="truncate font-semibold text-zinc-100">
-                          {table.nome_mesa}
+                <>
+                  {(expandedSections.tables
+                    ? openTables
+                    : openTables.slice(0, 2)
+                  ).map((table) => (
+                    <div
+                      key={table.id}
+                      className="flex flex-col gap-3 rounded-xl border border-amber-400/30 bg-zinc-950/75 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400"
+                            aria-hidden="true"
+                          />
+                          <p className="truncate font-semibold text-zinc-100">
+                            {table.nome_mesa}
+                          </p>
+                        </div>
+                        <p className="mt-0.5 text-xs text-zinc-400">
+                          {table.modalidade} • {table.blinds_ou_buyin}
+                        </p>
+                        <p className="mt-1 inline-flex items-center gap-1 text-xs text-amber-400">
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {formatDuration(table.opened_at, nowTimestamp)}
+                          </span>
                         </p>
                       </div>
-                      <p className="mt-0.5 text-xs text-zinc-400">
-                        {table.modalidade} • {table.blinds_ou_buyin}
-                      </p>
-                      <p className="mt-1 inline-flex items-center gap-1 text-xs text-amber-400">
-                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
-                          {formatDuration(table.opened_at, nowTimestamp)}
-                        </span>
-                      </p>
-                    </div>
 
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => {
-                        setClosingTable(table);
-                        setCloseTableKey((prev) => prev + 1);
-                      }}
-                      className="shrink-0"
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          setClosingTable(table);
+                          setCloseTableKey((prev) => prev + 1);
+                        }}
+                        className="shrink-0"
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        <span>Fechar Mesa</span>
+                      </Button>
+                    </div>
+                  ))}
+
+                  {openTables.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSection("tables")}
+                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/60 py-2 text-xs font-semibold text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
                     >
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      <span>Fechar Mesa</span>
-                    </Button>
-                  </div>
-                ))
+                      {expandedSections.tables ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Recolher</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Expandir ({openTables.length} mesas)</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
@@ -683,42 +720,69 @@ export function DashboardClient({
                   Nenhum saque Pix pendente no momento.
                 </div>
               ) : (
-                pendingWithdrawals.map((tx) => (
-                  <div
-                    key={tx.id}
-                    className="flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950/75 p-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-zinc-100">
-                        {tx.player?.nick || "Jogador"}{" "}
-                        <span className="text-xs font-normal text-zinc-400">
-                          ({tx.player?.nome || "—"})
-                        </span>
-                      </p>
-                      <p className="mt-0.5 text-xs text-zinc-500">
-                        {formatDateTime(tx.created_at)}
-                        {Number(tx.valor_abatido_fiado ?? 0) > 0
-                          ? ` • Abatido: ${formatCurrency(
-                              tx.valor_abatido_fiado
-                            )}`
-                          : ""}
-                      </p>
-                      <p className="money mt-1 text-sm font-bold text-amber-400">
-                        Pix líquido: {formatCurrency(tx.valor_saque_pix)}
-                      </p>
-                    </div>
-
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => setConfirmingWithdrawal(tx)}
-                      className="shrink-0"
+                <>
+                  {(expandedSections.withdrawals
+                    ? pendingWithdrawals
+                    : pendingWithdrawals.slice(0, 2)
+                  ).map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950/75 p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      <span>Confirmar Pix Pago</span>
-                    </Button>
-                  </div>
-                ))
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-zinc-100">
+                          {tx.player?.nick || "Jogador"}{" "}
+                          <span className="text-xs font-normal text-zinc-400">
+                            ({tx.player?.nome || "—"})
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-xs text-zinc-500">
+                          {formatDateTime(tx.created_at)}
+                          {Number(tx.valor_abatido_fiado ?? 0) > 0
+                            ? ` • Abatido: ${formatCurrency(
+                                tx.valor_abatido_fiado
+                              )}`
+                            : ""}
+                        </p>
+                        <p className="money mt-1 text-sm font-bold text-amber-400">
+                          Pix líquido: {formatCurrency(tx.valor_saque_pix)}
+                        </p>
+                      </div>
+
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => setConfirmingWithdrawal(tx)}
+                        className="shrink-0"
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        <span>Confirmar Pix Pago</span>
+                      </Button>
+                    </div>
+                  ))}
+
+                  {pendingWithdrawals.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSection("withdrawals")}
+                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/60 py-2 text-xs font-semibold text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
+                    >
+                      {expandedSections.withdrawals ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Recolher</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            Expandir ({pendingWithdrawals.length} saques)
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
@@ -751,57 +815,82 @@ export function DashboardClient({
                   Nenhum jogador com fiado em aberto — tudo quitado!
                 </div>
               ) : (
-                debtors.slice(0, 6).map((player) => {
-                  const divida = Math.abs(Number(player.saldo_atual ?? 0));
-                  const waUrl = buildPlayerStatementWhatsAppUrl({
-                    player,
-                    clubSettings,
-                    recentTransactions: [],
-                  });
+                <>
+                  {(expandedSections.debtors
+                    ? debtors
+                    : debtors.slice(0, 2)
+                  ).map((player) => {
+                    const divida = Math.abs(Number(player.saldo_atual ?? 0));
+                    const waUrl = buildPlayerStatementWhatsAppUrl({
+                      player,
+                      clubSettings,
+                      recentTransactions: [],
+                    });
 
-                  return (
-                    <div
-                      key={player.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-zinc-100">
-                          {player.nick}
-                        </p>
-                        <p className="truncate text-xs text-zinc-400">
-                          {player.nome} •{" "}
-                          <span className="font-mono text-zinc-500">
-                            ID {player.id_suprema}
+                    return (
+                      <div
+                        key={player.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-zinc-100">
+                            {player.nick}
+                          </p>
+                          <p className="truncate text-xs text-zinc-400">
+                            {player.nome} •{" "}
+                            <span className="font-mono text-zinc-500">
+                              ID {player.id_suprema}
+                            </span>
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2.5">
+                          <span className="money text-sm font-bold text-rose-400">
+                            {formatCurrency(divida)}
                           </span>
-                        </p>
-                      </div>
 
-                      <div className="flex items-center gap-2.5">
-                        <span className="money text-sm font-bold text-rose-400">
-                          {formatCurrency(divida)}
-                        </span>
-
-                        <a
-                          href={waUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={`Cobrar ${player.nick} no WhatsApp`}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20"
-                        >
-                          <MessageCircle
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                          <span>Cobrar</span>
-                          <ExternalLink
-                            className="h-3 w-3"
-                            aria-hidden="true"
-                          />
-                        </a>
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={`Cobrar ${player.nick} no WhatsApp`}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20"
+                          >
+                            <MessageCircle
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>Cobrar</span>
+                            <ExternalLink
+                              className="h-3 w-3"
+                              aria-hidden="true"
+                            />
+                          </a>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
+                    );
+                  })}
+
+                  {debtors.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSection("debtors")}
+                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/60 py-2 text-xs font-semibold text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
+                    >
+                      {expandedSections.debtors ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Recolher</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Expandir ({debtors.length} devedores)</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
@@ -831,52 +920,81 @@ export function DashboardClient({
                   Nenhuma movimentação registrada ainda.
                 </div>
               ) : (
-                <div className="divide-y divide-zinc-800/80 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950/60">
-                  {recentTransactions.map((tx) => {
-                    const meta = TX_TYPE_META[tx.tipo] ?? {
-                      label: tx.tipo,
-                      variant: "neutral",
-                    };
+                <>
+                  <div className="divide-y divide-zinc-800/80 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950/60">
+                    {(expandedSections.recent
+                      ? recentTransactions
+                      : recentTransactions.slice(0, 3)
+                    ).map((tx) => {
+                      const meta = TX_TYPE_META[tx.tipo] ?? {
+                        label: tx.tipo,
+                        variant: "neutral",
+                      };
 
-                    return (
-                      <div
-                        key={tx.id}
-                        className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-zinc-100">
-                              {tx.player?.nick || "Jogador"}
-                            </span>
-                            <Badge variant={meta.variant}>{meta.label}</Badge>
+                      return (
+                        <div
+                          key={tx.id}
+                          className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-zinc-100">
+                                {tx.player?.nick || "Jogador"}
+                              </span>
+                              <Badge variant={meta.variant}>{meta.label}</Badge>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-zinc-500">
+                              {formatDateTime(tx.created_at)}
+                              {tx.createdByName
+                                ? ` • ${tx.createdByName}`
+                                : ""}
+                            </p>
                           </div>
-                          <p className="mt-0.5 text-[11px] text-zinc-500">
-                            {formatDateTime(tx.created_at)}
-                            {tx.createdByName ? ` • ${tx.createdByName}` : ""}
-                          </p>
-                        </div>
 
-                        <div className="text-right shrink-0">
-                          <p className="money text-sm font-bold text-zinc-100">
-                            {formatCurrency(tx.valor)}
-                          </p>
-                          {tx.tipo === "cashout" &&
-                            Number(tx.valor_saque_pix ?? 0) > 0 && (
-                              <p
-                                className={`money text-[11px] ${
-                                  tx.status_saque === "pago"
-                                    ? "text-emerald-400"
-                                    : "text-amber-400"
-                                }`}
-                              >
-                                Pix: {formatCurrency(tx.valor_saque_pix)}
-                              </p>
-                            )}
+                          <div className="shrink-0 text-right">
+                            <p className="money text-sm font-bold text-zinc-100">
+                              {formatCurrency(tx.valor)}
+                            </p>
+                            {tx.tipo === "cashout" &&
+                              Number(tx.valor_saque_pix ?? 0) > 0 && (
+                                <p
+                                  className={`money text-[11px] ${
+                                    tx.status_saque === "pago"
+                                      ? "text-emerald-400"
+                                      : "text-amber-400"
+                                  }`}
+                                >
+                                  Pix: {formatCurrency(tx.valor_saque_pix)}
+                                </p>
+                              )}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+
+                  {recentTransactions.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSection("recent")}
+                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/60 py-2 text-xs font-semibold text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
+                    >
+                      {expandedSections.recent ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Recolher</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            Expandir ({recentTransactions.length} últimas)
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
