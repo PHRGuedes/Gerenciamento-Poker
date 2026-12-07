@@ -1,11 +1,12 @@
 import { AlertCircle } from "lucide-react";
 import { ClubSettingsClient } from "@/components/settings/ClubSettingsClient";
+import { ClubTeamSection } from "@/components/settings/ClubTeamSection";
 import { requireManager } from "@/lib/auth/require-manager";
 
 export const dynamic = "force-dynamic";
 
 export default async function ConfiguracoesPage() {
-  const { club } = await requireManager();
+  const { user, club, clubId, supabase } = await requireManager();
 
   if (!club) {
     return (
@@ -29,12 +30,37 @@ export default async function ConfiguracoesPage() {
     );
   }
 
+  const [managersResult, invitationsResult] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, club_id, nome, nick, email, role, is_super_admin, ativo")
+      .eq("club_id", clubId)
+      .order("is_super_admin", { ascending: false })
+      .order("ativo", { ascending: false })
+      .order("nome", { ascending: true }),
+    supabase
+      .from("club_invitations")
+      .select("id, club_id, email, nome, nick, role, created_at, accepted_at")
+      .eq("club_id", clubId)
+      .is("accepted_at", null)
+      .order("created_at", { ascending: false }),
+  ]);
+
   return (
-    <ClubSettingsClient
-      initialSettings={{
-        ...club,
-        nome_clube: club.nome,
-      }}
-    />
+    <div className="space-y-8">
+      <ClubSettingsClient
+        initialSettings={{
+          ...club,
+          nome_clube: club.nome,
+        }}
+      />
+
+      <ClubTeamSection
+        clubName={club.nome}
+        managers={managersResult.data ?? []}
+        invitations={invitationsResult.data ?? []}
+        currentUserId={user.id}
+      />
+    </div>
   );
 }

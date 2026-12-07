@@ -1,8 +1,16 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { AlertCircle, Ban, CheckCircle2, UserPlus, Users } from "lucide-react";
 import {
+  AlertCircle,
+  Ban,
+  CheckCircle2,
+  Trash2,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import {
+  cancelInvitationByAdminAction,
   inviteOrLinkManagerAction,
   toggleManagerStatusAction,
 } from "@/actions/hub";
@@ -38,8 +46,8 @@ export function ClubManagersModal({
     event.preventDefault();
     if (submitLock.current) return;
 
-    if (!email.trim() || !nome.trim()) {
-      setFormError("Informe o e-mail e o nome do gestor.");
+    if (!email.trim()) {
+      setFormError("Informe o e-mail do gestor.");
       return;
     }
 
@@ -66,7 +74,7 @@ export function ClubManagersModal({
       toast.success(
         result.data?.linked
           ? `Gestor ${email} vinculado imediatamente a "${club.nome}"!`
-          : `Pré-autorização criada para ${email}! Assim que criar a senha no Supabase Auth, entrará direto em "${club.nome}".`
+          : `Convite registrado para ${email}! Assim que a pessoa criar a conta com este e-mail, ela entrará direto em "${club.nome}".`
       );
       setEmail("");
       setNome("");
@@ -93,6 +101,21 @@ export function ClubManagersModal({
           ? `Gestor ${profile.nome} reativado.`
           : `Gestor ${profile.nome} bloqueado.`
       );
+      onSuccess?.();
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
+  async function handleCancelInvitation(inv) {
+    setTogglingId(`inv-${inv.id}`);
+    try {
+      const result = await cancelInvitationByAdminAction(inv.id);
+      if (!result?.ok) {
+        toast.error(result?.error || "Erro ao cancelar convite.");
+        return;
+      }
+      toast.success(`Convite para ${inv.email} cancelado.`);
       onSuccess?.();
     } finally {
       setTogglingId(null);
@@ -203,9 +226,21 @@ export function ClubManagersModal({
                       {inv.email}
                     </p>
                   </div>
-                  <Badge variant="neutral">
-                    {inv.role === "socio_gestor" ? "Sócio-Gestor" : "Gestor"}
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="neutral">
+                      {inv.role === "socio_gestor" ? "Sócio-Gestor" : "Gestor"}
+                    </Badge>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      loading={togglingId === `inv-${inv.id}`}
+                      onClick={() => handleCancelInvitation(inv)}
+                      className="text-rose-400 hover:bg-rose-500/10"
+                      aria-label={`Cancelar convite de ${inv.email}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -243,9 +278,8 @@ export function ClubManagersModal({
               disabled={submitting}
             />
             <Input
-              label="Nome do Gestor *"
-              required
-              placeholder="Ex.: Carlos Silva"
+              label="Nome do Gestor (opcional)"
+              placeholder="Usa o nome cadastrado se ficar em branco"
               value={nome}
               onChange={(e) => setNome(e.target.value)}
               disabled={submitting}
@@ -273,9 +307,9 @@ export function ClubManagersModal({
           </div>
 
           <p className="text-[11px] text-zinc-500">
-            Se o e-mail já existir no Supabase Auth, o vínculo é imediato. Caso
-            contrário, crie o usuário em Authentication → Users e ele entrará
-            direto nesta casa.
+            Se este e-mail já tiver conta criada na plataforma, o vínculo é
+            imediato. Caso contrário, o convite fica pendente até o cadastro em
+            Criar conta.
           </p>
 
           <Button

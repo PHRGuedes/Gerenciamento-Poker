@@ -30,6 +30,7 @@ export default async function HubPage() {
     supabase
       .from("club_invitations")
       .select("id, club_id, email, nome, nick, role, created_at")
+      .is("accepted_at", null)
       .order("created_at", { ascending: false }),
     supabase.from("players").select("id, club_id, ativo"),
     supabase

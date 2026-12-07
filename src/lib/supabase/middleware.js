@@ -54,9 +54,15 @@ export async function updateSession(request) {
 
   const { pathname } = request.nextUrl;
   const isLoginRoute = pathname === "/login" || pathname.startsWith("/login/");
+  const isSignupRoute =
+    pathname === "/cadastro" || pathname.startsWith("/cadastro/");
+  const isCallbackRoute =
+    pathname === "/auth/callback" || pathname.startsWith("/auth/callback/");
   const isAccessDeniedRoute =
     pathname === "/acesso-negado" || pathname.startsWith("/acesso-negado/");
-  const isPublicRoute = isLoginRoute || isAccessDeniedRoute;
+
+  const isAuthPage = isLoginRoute || isSignupRoute;
+  const isPublicRoute = isAuthPage || isAccessDeniedRoute || isCallbackRoute;
 
   // 1. Usuário não autenticado tentando acessar rota protegida -> /login
   if (!user && !isPublicRoute) {
@@ -69,14 +75,14 @@ export async function updateSession(request) {
     );
   }
 
-  // 2. Usuário já autenticado acessando /login -> /dashboard
-  if (user && isLoginRoute) {
-    const dashboardUrl = request.nextUrl.clone();
-    dashboardUrl.pathname = "/dashboard";
-    dashboardUrl.search = "";
+  // 2. Usuário já autenticado acessando /login ou /cadastro -> raiz (decide /hub, /dashboard ou /acesso-negado)
+  if (user && isAuthPage) {
+    const homeUrl = request.nextUrl.clone();
+    homeUrl.pathname = "/";
+    homeUrl.search = "";
     return copyResponseCookies(
       supabaseResponse,
-      NextResponse.redirect(dashboardUrl)
+      NextResponse.redirect(homeUrl)
     );
   }
 

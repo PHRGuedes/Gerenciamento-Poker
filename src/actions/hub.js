@@ -215,10 +215,10 @@ export async function inviteOrLinkManagerAction(clubId, data) {
   const nick = String(data?.nick ?? "").trim();
   const role = data?.role === "socio_gestor" ? "socio_gestor" : "gestor";
 
-  if (!clubId || !email || !nome) {
+  if (!clubId || !email) {
     return {
       ok: false,
-      error: "Informe e-mail e nome do gestor.",
+      error: "Informe o e-mail do gestor.",
     };
   }
 
@@ -227,7 +227,7 @@ export async function inviteOrLinkManagerAction(clubId, data) {
     {
       p_club_id: clubId,
       p_email: email,
-      p_nome: nome,
+      p_nome: nome || null,
       p_nick: nick || null,
       p_role: role,
     }
@@ -241,7 +241,30 @@ export async function inviteOrLinkManagerAction(clubId, data) {
   }
 
   revalidatePath("/hub");
+  revalidatePath("/configuracoes");
   return { ok: true, data: rpcResult };
+}
+
+export async function cancelInvitationByAdminAction(invitationId) {
+  const { supabase } = await requireSuperAdmin();
+
+  if (!invitationId) {
+    return { ok: false, error: "Convite inválido." };
+  }
+
+  const { error } = await supabase
+    .from("club_invitations")
+    .delete()
+    .eq("id", invitationId)
+    .is("accepted_at", null);
+
+  if (error) {
+    return { ok: false, error: "Não foi possível cancelar o convite." };
+  }
+
+  revalidatePath("/hub");
+  revalidatePath("/configuracoes");
+  return { ok: true };
 }
 
 export async function toggleManagerStatusAction(profileId, ativo) {
@@ -267,5 +290,6 @@ export async function toggleManagerStatusAction(profileId, ativo) {
   }
 
   revalidatePath("/hub");
+  revalidatePath("/configuracoes");
   return { ok: true };
 }
