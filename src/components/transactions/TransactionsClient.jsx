@@ -19,7 +19,9 @@ export function TransactionsClient({
   allTransactions,
   caixaSummary = null,
   auditLogs = [],
+  features = null,
 }) {
+  const fiadoEnabled = features?.fiado !== false;
   const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState("enviar_fichas");
@@ -136,17 +138,19 @@ export function TransactionsClient({
             <span>Saque / Cash-out</span>
           </Button>
 
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() => openModal("pagamento_fiado")}
-          >
-            <ArrowDownLeft
-              className="h-4 w-4 text-emerald-400"
-              aria-hidden="true"
-            />
-            <span>Quitar Fiado</span>
-          </Button>
+          {fiadoEnabled && (
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => openModal("pagamento_fiado")}
+            >
+              <ArrowDownLeft
+                className="h-4 w-4 text-emerald-400"
+                aria-hidden="true"
+              />
+              <span>Quitar Fiado</span>
+            </Button>
+          )}
         </div>
       </header>
 
@@ -254,6 +258,7 @@ export function TransactionsClient({
         initialTab={modalTab}
         players={activePlayers}
         pendingEntries={pendingCards}
+        fiadoEnabled={fiadoEnabled}
         onSuccess={handleRefresh}
       />
     </div>

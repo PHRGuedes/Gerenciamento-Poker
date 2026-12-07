@@ -214,7 +214,15 @@ export function computeDashboardMetrics({
  * Consulta métricas agregadas no PostgreSQL (via RPC) e apenas os registros
  * operacionais ativos em paralelo (Promise.all), evitando baixar todo o histórico.
  */
-export async function getDashboardMetrics(supabase) {
+export async function getDashboardMetrics(supabase, club) {
+  if (!club?.id) {
+    return {
+      ok: false,
+      error: "Clube ativo não identificado.",
+    };
+  }
+
+  const clubId = club.id;
   const txSelect =
     "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_ou_abatido, valor_recebido_pix, observacoes, created_by, paid_by, paid_at, pagamento_confirmado_at, created_at";
 
@@ -226,21 +234,22 @@ export async function getDashboardMetrics(supabase) {
     pendingWithdrawalsResult,
     pendingChipEntriesResult,
     recentTransactionsResult,
-    settingsResult,
     profilesResult,
   ] = await Promise.all([
-    supabase.rpc("get_dashboard_summary"),
+    supabase.rpc("get_dashboard_summary", { p_club_id: clubId }),
     supabase
       .from("players")
       .select(
         "id, nome, nick, id_suprema, telefone, funcao, limite_fiado, saldo_atual, ativo"
       )
+      .eq("club_id", clubId)
       .order("nick", { ascending: true }),
     supabase
       .from("poker_tables")
       .select(
         "id, template_id, nome_mesa, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, status, rake_gerado, observacoes_abertura, opened_by, opened_at"
       )
+      .eq("club_id", clubId)
       .eq("status", "aberta")
       .order("opened_at", { ascending: false }),
     supabase
@@ -248,32 +257,32 @@ export async function getDashboardMetrics(supabase) {
       .select(
         "id, nome_modelo, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, observacoes"
       )
+      .eq("club_id", clubId)
       .order("created_at", { ascending: true }),
     supabase
       .from("transactions")
       .select(txSelect)
+      .eq("club_id", clubId)
       .eq("status_saque", "pendente")
       .order("created_at", { ascending: true })
       .limit(5),
     supabase
       .from("transactions")
       .select(txSelect)
+      .eq("club_id", clubId)
       .eq("tipo", "buyin_fiado")
       .eq("status_pagamento", "pendente")
       .order("created_at", { ascending: true }),
     supabase
       .from("transactions")
       .select(txSelect)
+      .eq("club_id", clubId)
       .order("created_at", { ascending: false })
       .limit(8),
     supabase
-      .from("club_settings")
-      .select(
-        "id, nome_clube, id_suprema, plataforma, chave_pix, rake_padrao_percent, cucurucho_padrao"
-      )
-      .eq("id", 1)
-      .maybeSingle(),
-    supabase.from("profiles").select("id, nome, nick"),
+      .from("profiles")
+      .select("id, nome, nick")
+      .or(`club_id.eq.${clubId},is_super_admin.eq.true`),
   ]);
 
   const firstError =
@@ -283,8 +292,7 @@ export async function getDashboardMetrics(supabase) {
     templatesResult.error ||
     pendingWithdrawalsResult.error ||
     pendingChipEntriesResult.error ||
-    recentTransactionsResult.error ||
-    settingsResult.error;
+    recentTransactionsResult.error;
 
   if (firstError) {
     return {
@@ -296,7 +304,10 @@ export async function getDashboardMetrics(supabase) {
   const summary = summaryResult.data ?? {};
   const players = playersResult.data ?? [];
   const profiles = profilesResult.data ?? [];
-  const clubSettings = settingsResult.data ?? null;
+  const clubSettings = {
+    ...club,
+    nome_clube: club.nome,
+  };
 
   const playersMap = new Map(players.map((p) => [p.id, p]));
   const profilesMap = new Map(

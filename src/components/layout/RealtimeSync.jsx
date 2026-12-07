@@ -4,21 +4,22 @@ import { startTransition, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-const WATCHED_TABLES = [
+const CLUB_SCOPED_TABLES = [
   "transactions",
   "players",
   "poker_tables",
   "table_templates",
   "expenses",
   "partner_withdrawals",
-  "club_settings",
 ];
 
-export function RealtimeSync() {
+export function RealtimeSync({ clubId }) {
   const router = useRouter();
   const timerRef = useRef(null);
 
   useEffect(() => {
+    if (!clubId) return undefined;
+
     const supabase = createClient();
 
     function scheduleRefresh() {
@@ -32,15 +33,31 @@ export function RealtimeSync() {
       }, 500);
     }
 
-    const channel = supabase.channel("clube-do-ph-sync");
+    const channel = supabase.channel(`club-sync-${clubId}`);
 
-    WATCHED_TABLES.forEach((table) => {
+    CLUB_SCOPED_TABLES.forEach((table) => {
       channel.on(
         "postgres_changes",
-        { event: "*", schema: "public", table },
+        {
+          event: "*",
+          schema: "public",
+          table,
+          filter: `club_id=eq.${clubId}`,
+        },
         scheduleRefresh
       );
     });
+
+    channel.on(
+      "postgres_changes",
+      {
+        event: "UPDATE",
+        schema: "public",
+        table: "clubs",
+        filter: `id=eq.${clubId}`,
+      },
+      scheduleRefresh
+    );
 
     channel.subscribe();
 
@@ -50,7 +67,7 @@ export function RealtimeSync() {
       }
       supabase.removeChannel(channel);
     };
-  }, [router]);
+  }, [router, clubId]);
 
   return null;
 }

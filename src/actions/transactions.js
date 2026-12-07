@@ -41,7 +41,7 @@ export async function sendChipsAction({
   observacoes = "",
   forcar_limite = true,
 }) {
-  const { supabase } = await requireManager();
+  const { clubId, features, supabase } = await requireManager();
 
   if (!player_id) {
     return {
@@ -85,6 +85,28 @@ export async function sendChipsAction({
   }
 
   const isFullyPaid = pago || parsedPaid >= parsedValue;
+
+  if (!isFullyPaid && features?.fiado === false) {
+    return {
+      ok: false,
+      error: "O módulo de fiado está desativado para este clube.",
+    };
+  }
+
+  const { data: playerCheck } = await supabase
+    .from("players")
+    .select("id")
+    .eq("id", player_id)
+    .eq("club_id", clubId)
+    .maybeSingle();
+
+  if (!playerCheck) {
+    return {
+      ok: false,
+      error: "Jogador não encontrado neste clube.",
+    };
+  }
+
   const tipo = isFullyPaid ? "buyin_pix" : "buyin_fiado";
 
   const { data, error } = await supabase.rpc("registrar_movimentacao", {
@@ -121,7 +143,7 @@ export async function registerCashoutOrPaymentAction({
   gerar_saque_pix = true,
   observacoes = "",
 }) {
-  const { supabase } = await requireManager();
+  const { clubId, features, supabase } = await requireManager();
 
   if (!player_id) {
     return {
@@ -134,6 +156,27 @@ export async function registerCashoutOrPaymentAction({
     return {
       ok: false,
       error: "Tipo de operação inválido. Utilize Saque ou Pagamento de Fiado.",
+    };
+  }
+
+  if (tipo === "pagamento_fiado" && features?.fiado === false) {
+    return {
+      ok: false,
+      error: "O módulo de fiado está desativado para este clube.",
+    };
+  }
+
+  const { data: playerCheck } = await supabase
+    .from("players")
+    .select("id")
+    .eq("id", player_id)
+    .eq("club_id", clubId)
+    .maybeSingle();
+
+  if (!playerCheck) {
+    return {
+      ok: false,
+      error: "Jogador não encontrado neste clube.",
     };
   }
 
@@ -310,7 +353,7 @@ export async function editTransactionAction({
 }
 
 export async function deleteTransactionAction(transactionId) {
-  const { supabase } = await requireManager();
+  const { clubId, supabase } = await requireManager();
 
   if (!transactionId) {
     return {
@@ -323,6 +366,7 @@ export async function deleteTransactionAction(transactionId) {
     .from("transactions")
     .select("id, player_id")
     .eq("id", transactionId)
+    .eq("club_id", clubId)
     .single();
 
   if (fetchError || !tx) {
@@ -335,7 +379,8 @@ export async function deleteTransactionAction(transactionId) {
   const { error: deleteError } = await supabase
     .from("transactions")
     .delete()
-    .eq("id", transactionId);
+    .eq("id", transactionId)
+    .eq("club_id", clubId);
 
   if (deleteError) {
     return {

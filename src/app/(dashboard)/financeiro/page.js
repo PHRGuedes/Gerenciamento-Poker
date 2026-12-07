@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import { FinanceClient } from "@/components/finance/FinanceClient";
 import { requireManager } from "@/lib/auth/require-manager";
@@ -65,7 +66,12 @@ function resolveDateRange(rawParams) {
 }
 
 export default async function FinanceiroPage({ searchParams }) {
-  const { supabase } = await requireManager();
+  const { club, clubId, features, supabase } = await requireManager();
+
+  if (features?.financeiro === false) {
+    redirect("/dashboard");
+  }
+
   const resolvedParams = await searchParams;
   const { period, todayIso, dataInicio, dataFim } =
     resolveDateRange(resolvedParams);
@@ -73,6 +79,7 @@ export default async function FinanceiroPage({ searchParams }) {
   let tablesQuery = supabase
     .from("poker_tables")
     .select("id, rake_gerado, closed_at")
+    .eq("club_id", clubId)
     .eq("status", "encerrada");
 
   let expensesQuery = supabase
@@ -80,6 +87,7 @@ export default async function FinanceiroPage({ searchParams }) {
     .select(
       "id, descricao, categoria, valor, data_despesa, observacoes, created_by, created_at"
     )
+    .eq("club_id", clubId)
     .order("data_despesa", { ascending: false })
     .order("created_at", { ascending: false });
 
@@ -88,6 +96,7 @@ export default async function FinanceiroPage({ searchParams }) {
     .select(
       "id, partner_id, nome_socio, valor, data_retirada, tipo_retirada, observacoes, created_by, created_at"
     )
+    .eq("club_id", clubId)
     .order("data_retirada", { ascending: false })
     .order("created_at", { ascending: false });
 
@@ -109,21 +118,16 @@ export default async function FinanceiroPage({ searchParams }) {
     tablesResult,
     expensesResult,
     withdrawalsResult,
-    settingsResult,
     profilesResult,
   ] = await Promise.all([
     tablesQuery,
     expensesQuery,
     withdrawalsQuery,
     supabase
-      .from("club_settings")
-      .select("id, divisao_socios_definida, divisao_socios_json")
-      .eq("id", 1)
-      .maybeSingle(),
-    supabase
       .from("profiles")
       .select("id, nome, nick, role, ativo")
       .eq("ativo", true)
+      .or(`club_id.eq.${clubId},is_super_admin.eq.true`)
       .order("nome", { ascending: true }),
   ]);
 
@@ -190,7 +194,15 @@ export default async function FinanceiroPage({ searchParams }) {
       expenses={expenses}
       withdrawals={withdrawals}
       managers={profiles}
-      clubSettings={settingsResult.data ?? null}
+      clubSettings={
+        club
+          ? {
+              id: club.id,
+              divisao_socios_definida: club.divisao_socios_definida,
+              divisao_socios_json: club.divisao_socios_json,
+            }
+          : null
+      }
     />
   );
 }

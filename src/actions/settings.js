@@ -26,7 +26,7 @@ function parseDecimal(rawValue) {
 }
 
 export async function updateClubSettingsAction(data) {
-  const { supabase } = await requireManager();
+  const { supabase, clubId } = await requireManager();
 
   const fieldErrors = {};
 
@@ -113,9 +113,9 @@ export async function updateClubSettingsAction(data) {
   }
 
   const { data: updated, error } = await supabase
-    .from("club_settings")
+    .from("clubs")
     .update({
-      nome_clube: nomeClube,
+      nome: nomeClube,
       id_suprema: idSuprema,
       plataforma,
       chave_pix: chavePix,
@@ -124,7 +124,7 @@ export async function updateClubSettingsAction(data) {
       divisao_socios_definida: divisaoDefinida,
       divisao_socios_json: divisaoDefinida ? sanitizedPartners : [],
     })
-    .eq("id", 1)
+    .eq("id", clubId)
     .select("*")
     .single();
 
@@ -135,6 +135,8 @@ export async function updateClubSettingsAction(data) {
     };
   }
 
+  revalidatePath("/", "layout");
+  revalidatePath("/hub");
   revalidatePath("/configuracoes");
   revalidatePath("/jogadores");
   revalidatePath("/mesas");
@@ -143,6 +145,9 @@ export async function updateClubSettingsAction(data) {
 
   return {
     ok: true,
-    data: updated,
+    data: {
+      ...updated,
+      nome_clube: updated.nome,
+    },
   };
 }

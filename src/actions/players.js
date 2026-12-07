@@ -82,7 +82,7 @@ function validatePlayerData(data) {
 }
 
 export async function createPlayerAction(data) {
-  const { supabase } = await requireManager();
+  const { supabase, clubId } = await requireManager();
 
   const validation = validatePlayerData(data);
   if (!validation.valid) {
@@ -96,6 +96,7 @@ export async function createPlayerAction(data) {
   const { data: created, error } = await supabase
     .from("players")
     .insert({
+      club_id: clubId,
       ...validation.payload,
       saldo_atual: 0,
       ativo: true,
@@ -130,7 +131,7 @@ export async function createPlayerAction(data) {
 }
 
 export async function updatePlayerAction(id, data) {
-  const { supabase } = await requireManager();
+  const { supabase, clubId } = await requireManager();
 
   if (!id) {
     return {
@@ -161,6 +162,7 @@ export async function updatePlayerAction(id, data) {
       observacoes: validation.payload.observacoes,
     })
     .eq("id", id)
+    .eq("club_id", clubId)
     .select("*")
     .single();
 
@@ -191,7 +193,7 @@ export async function updatePlayerAction(id, data) {
 }
 
 export async function togglePlayerStatusAction(id, ativo) {
-  const { supabase } = await requireManager();
+  const { supabase, clubId } = await requireManager();
 
   if (!id || typeof ativo !== "boolean") {
     return {
@@ -204,6 +206,7 @@ export async function togglePlayerStatusAction(id, ativo) {
     .from("players")
     .update({ ativo })
     .eq("id", id)
+    .eq("club_id", clubId)
     .select("*")
     .single();
 
@@ -224,7 +227,7 @@ export async function togglePlayerStatusAction(id, ativo) {
 }
 
 export async function getPlayerTransactionsAction(playerId) {
-  const { supabase } = await requireManager();
+  const { supabase, clubId } = await requireManager();
 
   if (!playerId) {
     return {
@@ -241,6 +244,7 @@ export async function getPlayerTransactionsAction(playerId) {
       .select(
         "id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_ou_abatido, observacoes, created_at, paid_at"
       )
+      .eq("club_id", clubId)
       .eq("player_id", playerId)
       .order("created_at", { ascending: false })
       .limit(5),
@@ -249,6 +253,7 @@ export async function getPlayerTransactionsAction(playerId) {
       .select(
         "id, tipo, valor, valor_pago_ou_abatido, status_pagamento, observacoes, created_at"
       )
+      .eq("club_id", clubId)
       .eq("player_id", playerId)
       .eq("tipo", "buyin_fiado")
       .eq("status_pagamento", "pendente")

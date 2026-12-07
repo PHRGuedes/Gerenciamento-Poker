@@ -68,7 +68,7 @@ function validateTableSpecs(data) {
 }
 
 export async function createTemplateAction(data) {
-  const { supabase } = await requireManager();
+  const { clubId, supabase } = await requireManager();
 
   const nomeModelo = String(data?.nome_modelo ?? "").trim();
   const observacoes = String(data?.observacoes ?? "").trim();
@@ -89,6 +89,7 @@ export async function createTemplateAction(data) {
   const { data: created, error } = await supabase
     .from("table_templates")
     .insert({
+      club_id: clubId,
       nome_modelo: nomeModelo,
       ...specs,
       observacoes: observacoes || null,
@@ -122,7 +123,7 @@ export async function createTemplateAction(data) {
 }
 
 export async function deleteTemplateAction(id) {
-  const { supabase } = await requireManager();
+  const { clubId, supabase } = await requireManager();
 
   if (!id) {
     return {
@@ -131,7 +132,11 @@ export async function deleteTemplateAction(id) {
     };
   }
 
-  const { error } = await supabase.from("table_templates").delete().eq("id", id);
+  const { error } = await supabase
+    .from("table_templates")
+    .delete()
+    .eq("id", id)
+    .eq("club_id", clubId);
 
   if (error) {
     return {
@@ -148,7 +153,7 @@ export async function deleteTemplateAction(id) {
 }
 
 export async function openTableAction(data) {
-  const { user, supabase } = await requireManager();
+  const { user, clubId, supabase } = await requireManager();
 
   const nomeMesa = String(data?.nome_mesa ?? "").trim();
   const observacoesAbertura = String(data?.observacoes_abertura ?? "").trim();
@@ -181,6 +186,7 @@ export async function openTableAction(data) {
     const { data: newTemplate, error: templateError } = await supabase
       .from("table_templates")
       .insert({
+        club_id: clubId,
         nome_modelo: nomeModelo,
         ...specs,
         observacoes: observacoesAbertura || null,
@@ -212,6 +218,7 @@ export async function openTableAction(data) {
   const { data: createdTable, error: tableError } = await supabase
     .from("poker_tables")
     .insert({
+      club_id: clubId,
       template_id: templateId || null,
       nome_mesa: nomeMesa,
       ...specs,
@@ -246,7 +253,7 @@ export async function closeTableAction({
   rake_gerado,
   observacoes_fechamento = "",
 }) {
-  const { user, supabase } = await requireManager();
+  const { user, clubId, supabase } = await requireManager();
 
   if (!tableId) {
     return {
@@ -276,6 +283,7 @@ export async function closeTableAction({
       closed_at: new Date().toISOString(),
     })
     .eq("id", tableId)
+    .eq("club_id", clubId)
     .eq("status", "aberta")
     .select("*")
     .maybeSingle();

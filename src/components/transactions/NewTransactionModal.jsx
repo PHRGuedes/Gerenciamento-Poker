@@ -50,11 +50,22 @@ export function NewTransactionModal({
   initialTab = "enviar_fichas",
   players,
   pendingEntries,
+  fiadoEnabled = true,
   onSuccess,
 }) {
   const toast = useToast();
 
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const visibleTabs = useMemo(
+    () =>
+      fiadoEnabled ? TABS : TABS.filter((tab) => tab.key !== "pagamento_fiado"),
+    [fiadoEnabled]
+  );
+
+  const [activeTab, setActiveTab] = useState(
+    !fiadoEnabled && initialTab === "pagamento_fiado"
+      ? "enviar_fichas"
+      : initialTab
+  );
   const [playerId, setPlayerId] = useState("");
   const [valor, setValor] = useState("");
   const [paymentMode, setPaymentMode] = useState("pago"); // 'pago' | 'parcial' | 'fiado'
@@ -252,13 +263,15 @@ export function NewTransactionModal({
       }
     >
       <div className="space-y-5">
-        {/* 3 Abas de operação */}
+        {/* Abas de operação */}
         <div
           role="tablist"
           aria-label="Tipo de movimentação"
-          className="grid grid-cols-1 gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 sm:grid-cols-3"
+          className={`grid grid-cols-1 gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 ${
+            visibleTabs.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"
+          }`}
         >
-          {TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.key;
 
@@ -353,7 +366,11 @@ export function NewTransactionModal({
               <legend className="text-sm font-medium text-zinc-300">
                 Esta entrada já foi paga via Pix? *
               </legend>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div
+                className={`grid grid-cols-1 gap-2 ${
+                  fiadoEnabled ? "sm:grid-cols-3" : ""
+                }`}
+              >
                 <button
                   type="button"
                   disabled={submitting}
@@ -384,64 +401,68 @@ export function NewTransactionModal({
                   </div>
                 </button>
 
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => {
-                    setPaymentMode("parcial");
-                          setFormError(null);
-                  }}
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
-                    paymentMode === "parcial"
-                      ? "border-amber-400 bg-amber-400/10 text-zinc-100 ring-1 ring-amber-400/30"
-                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
-                  }`}
-                >
-                  <Wallet
-                    className={`h-4 w-4 shrink-0 ${
-                      paymentMode === "parcial"
-                        ? "text-amber-400"
-                        : "text-zinc-600"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="text-xs font-semibold">Pago Parcial</p>
-                    <p className="text-[11px] text-zinc-400">
-                      Pagou uma parte
-                    </p>
-                  </div>
-                </button>
+                {fiadoEnabled && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => {
+                        setPaymentMode("parcial");
+                              setFormError(null);
+                      }}
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                        paymentMode === "parcial"
+                          ? "border-amber-400 bg-amber-400/10 text-zinc-100 ring-1 ring-amber-400/30"
+                          : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                      }`}
+                    >
+                      <Wallet
+                        className={`h-4 w-4 shrink-0 ${
+                          paymentMode === "parcial"
+                            ? "text-amber-400"
+                            : "text-zinc-600"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <p className="text-xs font-semibold">Pago Parcial</p>
+                        <p className="text-[11px] text-zinc-400">
+                          Pagou uma parte
+                        </p>
+                      </div>
+                    </button>
 
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => {
-                    setPaymentMode("fiado");
-                    setValorPagoParcial("");
-                    setFormError(null);
-                  }}
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
-                    paymentMode === "fiado"
-                      ? "border-rose-500 bg-rose-500/10 text-zinc-100 ring-1 ring-rose-500/30"
-                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
-                  }`}
-                >
-                  <CreditCard
-                    className={`h-4 w-4 shrink-0 ${
-                      paymentMode === "fiado"
-                        ? "text-rose-400"
-                        : "text-zinc-600"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="text-xs font-semibold">Não — Fiado</p>
-                    <p className="text-[11px] text-zinc-400">
-                      Descontar depois
-                    </p>
-                  </div>
-                </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => {
+                        setPaymentMode("fiado");
+                        setValorPagoParcial("");
+                        setFormError(null);
+                      }}
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                        paymentMode === "fiado"
+                          ? "border-rose-500 bg-rose-500/10 text-zinc-100 ring-1 ring-rose-500/30"
+                          : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                      }`}
+                    >
+                      <CreditCard
+                        className={`h-4 w-4 shrink-0 ${
+                          paymentMode === "fiado"
+                            ? "text-rose-400"
+                            : "text-zinc-600"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <p className="text-xs font-semibold">Não — Fiado</p>
+                        <p className="text-[11px] text-zinc-400">
+                          Descontar depois
+                        </p>
+                      </div>
+                    </button>
+                  </>
+                )}
               </div>
             </fieldset>
           )}

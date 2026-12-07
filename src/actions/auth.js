@@ -1,7 +1,9 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { ACTIVE_CLUB_COOKIE } from "@/lib/auth/require-manager";
 import { createClient } from "@/lib/supabase/server";
 
 const ALLOWED_ROLES = new Set(["gestor", "socio_gestor"]);
@@ -53,7 +55,7 @@ export async function loginAction(_prevState, formData) {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("id, nome, nick, role, ativo")
+    .select("id, nome, nick, role, is_super_admin, ativo")
     .eq("id", authData.user.id)
     .maybeSingle();
 
@@ -68,11 +70,13 @@ export async function loginAction(_prevState, formData) {
     redirect("/acesso-negado");
   }
 
-  redirect("/dashboard");
+  redirect(profile.is_super_admin ? "/hub" : "/dashboard");
 }
 
 export async function logoutAction() {
   const supabase = await createClient();
+  const cookieStore = await cookies();
+  cookieStore.delete(ACTIVE_CLUB_COOKIE);
   await supabase.auth.signOut();
   revalidatePath("/", "layout");
   redirect("/login");

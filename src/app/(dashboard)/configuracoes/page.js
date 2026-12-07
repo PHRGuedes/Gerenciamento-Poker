@@ -5,17 +5,9 @@ import { requireManager } from "@/lib/auth/require-manager";
 export const dynamic = "force-dynamic";
 
 export default async function ConfiguracoesPage() {
-  const { supabase } = await requireManager();
+  const { club } = await requireManager();
 
-  const { data: settings, error } = await supabase
-    .from("club_settings")
-    .select(
-      "id, nome_clube, id_suprema, plataforma, chave_pix, rake_padrao_percent, cucurucho_padrao, divisao_socios_definida, divisao_socios_json, updated_at"
-    )
-    .eq("id", 1)
-    .maybeSingle();
-
-  if (error) {
+  if (!club) {
     return (
       <div
         role="alert"
@@ -37,5 +29,12 @@ export default async function ConfiguracoesPage() {
     );
   }
 
-  return <ClubSettingsClient initialSettings={settings} />;
+  return (
+    <ClubSettingsClient
+      initialSettings={{
+        ...club,
+        nome_clube: club.nome,
+      }}
+    />
+  );
 }

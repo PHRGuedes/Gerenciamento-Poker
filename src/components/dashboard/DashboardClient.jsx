@@ -66,8 +66,11 @@ export function DashboardClient({
   recentTransactions,
   clubSettings,
   defaults,
+  features = null,
   serverNowIso,
 }) {
+  const fiadoEnabled = features?.fiado !== false;
+  const mesasEnabled = features?.mesas !== false;
   const router = useRouter();
   const toast = useToast();
 
@@ -243,17 +246,19 @@ export function DashboardClient({
             <span>Lançar Fichas / Cash-out</span>
           </Button>
 
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() => {
-              setOpenTableModalKey((prev) => prev + 1);
-              setOpenTableModalVisible(true);
-            }}
-          >
-            <Spade className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            <span>Abrir Mesa</span>
-          </Button>
+          {mesasEnabled && (
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setOpenTableModalKey((prev) => prev + 1);
+                setOpenTableModalVisible(true);
+              }}
+            >
+              <Spade className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+              <span>Abrir Mesa</span>
+            </Button>
+          )}
 
           <Button
             variant="secondary"
@@ -269,8 +274,12 @@ export function DashboardClient({
         </div>
       </header>
 
-      {/* Grid de 4 Cards Financeiros Principais */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Grid de Cards Financeiros Principais */}
+      <div
+        className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+          fiadoEnabled ? "xl:grid-cols-4" : "xl:grid-cols-3"
+        }`}
+      >
         <Card>
           <CardContent className="p-5">
             <p className="text-xs font-medium text-zinc-400">
@@ -289,25 +298,27 @@ export function DashboardClient({
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-xs font-medium text-zinc-400">
-              Total a Receber (Fiado)
-            </p>
-            <p
-              className={`money mt-1.5 text-2xl font-bold ${
-                metrics.totalAReceberFiado > 0
-                  ? "text-rose-400"
-                  : "text-zinc-200"
-              }`}
-            >
-              {formatCurrency(metrics.totalAReceberFiado)}
-            </p>
-            <p className="mt-1 text-[11px] text-zinc-500">
-              {metrics.debtorsCount} jogador(es) com saldo devedor
-            </p>
-          </CardContent>
-        </Card>
+        {fiadoEnabled && (
+          <Card>
+            <CardContent className="p-5">
+              <p className="text-xs font-medium text-zinc-400">
+                Total a Receber (Fiado)
+              </p>
+              <p
+                className={`money mt-1.5 text-2xl font-bold ${
+                  metrics.totalAReceberFiado > 0
+                    ? "text-rose-400"
+                    : "text-zinc-200"
+                }`}
+              >
+                {formatCurrency(metrics.totalAReceberFiado)}
+              </p>
+              <p className="mt-1 text-[11px] text-zinc-500">
+                {metrics.debtorsCount} jogador(es) com saldo devedor
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         <Card
           className={
@@ -591,112 +602,114 @@ export function DashboardClient({
         {/* COLUNA ESQUERDA: Mesas Abertas + Saques Aguardando Pix */}
         <div className="space-y-6">
           {/* Mesas Abertas Agora */}
-          <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Spade
-                  className="h-4 w-4 text-amber-400"
-                  aria-hidden="true"
-                />
-                <CardTitle>Mesas Abertas Agora</CardTitle>
-              </div>
-              <Link
-                href="/mesas"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
-              >
-                <span>Gerenciar mesas</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </CardHeader>
-
-            <CardContent className="space-y-3">
-              {openTables.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 px-4 py-6 text-center">
-                  <p className="text-sm text-zinc-400">
-                    Nenhuma mesa aberta no momento.
-                  </p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setOpenTableModalKey((prev) => prev + 1);
-                      setOpenTableModalVisible(true);
-                    }}
-                    className="mt-3"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>Abrir Mesa</span>
-                  </Button>
+          {mesasEnabled && (
+            <Card>
+              <CardHeader className="flex-row items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Spade
+                    className="h-4 w-4 text-amber-400"
+                    aria-hidden="true"
+                  />
+                  <CardTitle>Mesas Abertas Agora</CardTitle>
                 </div>
-              ) : (
-                <>
-                  {(expandedSections.tables
-                    ? openTables
-                    : openTables.slice(0, 2)
-                  ).map((table) => (
-                    <div
-                      key={table.id}
-                      className="flex flex-col gap-3 rounded-xl border border-amber-400/30 bg-zinc-950/75 p-4 sm:flex-row sm:items-center sm:justify-between"
+                <Link
+                  href="/mesas"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+                >
+                  <span>Gerenciar mesas</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </CardHeader>
+
+              <CardContent className="space-y-3">
+                {openTables.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 px-4 py-6 text-center">
+                    <p className="text-sm text-zinc-400">
+                      Nenhuma mesa aberta no momento.
+                    </p>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setOpenTableModalKey((prev) => prev + 1);
+                        setOpenTableModalVisible(true);
+                      }}
+                      className="mt-3"
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400"
-                            aria-hidden="true"
-                          />
-                          <p className="truncate font-semibold text-zinc-100">
-                            {table.nome_mesa}
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>Abrir Mesa</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    {(expandedSections.tables
+                      ? openTables
+                      : openTables.slice(0, 2)
+                    ).map((table) => (
+                      <div
+                        key={table.id}
+                        className="flex flex-col gap-3 rounded-xl border border-amber-400/30 bg-zinc-950/75 p-4 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400"
+                              aria-hidden="true"
+                            />
+                            <p className="truncate font-semibold text-zinc-100">
+                              {table.nome_mesa}
+                            </p>
+                          </div>
+                          <p className="mt-0.5 text-xs text-zinc-400">
+                            {table.modalidade} • {table.blinds_ou_buyin}
+                          </p>
+                          <p className="mt-1 inline-flex items-center gap-1 text-xs text-amber-400">
+                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              {formatDuration(table.opened_at, nowTimestamp)}
+                            </span>
                           </p>
                         </div>
-                        <p className="mt-0.5 text-xs text-zinc-400">
-                          {table.modalidade} • {table.blinds_ou_buyin}
-                        </p>
-                        <p className="mt-1 inline-flex items-center gap-1 text-xs text-amber-400">
-                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>
-                            {formatDuration(table.opened_at, nowTimestamp)}
-                          </span>
-                        </p>
+
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => {
+                            setClosingTable(table);
+                            setCloseTableKey((prev) => prev + 1);
+                          }}
+                          className="shrink-0"
+                        >
+                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                          <span>Fechar Mesa</span>
+                        </Button>
                       </div>
+                    ))}
 
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => {
-                          setClosingTable(table);
-                          setCloseTableKey((prev) => prev + 1);
-                        }}
-                        className="shrink-0"
+                    {openTables.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => toggleSection("tables")}
+                        className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/60 py-2 text-xs font-semibold text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
                       >
-                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                        <span>Fechar Mesa</span>
-                      </Button>
-                    </div>
-                  ))}
-
-                  {openTables.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() => toggleSection("tables")}
-                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/60 py-2 text-xs font-semibold text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
-                    >
-                      {expandedSections.tables ? (
-                        <>
-                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Recolher</span>
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Expandir ({openTables.length} mesas)</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-                </>
-              )}
-            </CardContent>
-          </Card>
+                        {expandedSections.tables ? (
+                          <>
+                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Recolher</span>
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Expandir ({openTables.length} mesas)</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Saques Aguardando Pix */}
           <Card>
@@ -791,109 +804,111 @@ export function DashboardClient({
         {/* COLUNA DIREITA: Devedores com Fiado em Aberto + Últimas Movimentações */}
         <div className="space-y-6">
           {/* Devedores com Fiado em Aberto */}
-          <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <AlertTriangle
-                  className="h-4 w-4 text-rose-400"
-                  aria-hidden="true"
-                />
-                <CardTitle>Devedores com Fiado em Aberto</CardTitle>
-              </div>
-              <Link
-                href="/jogadores?filtro=fiado_aberto"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
-              >
-                <span>Ver todos ({debtors.length})</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </CardHeader>
-
-            <CardContent className="space-y-2.5">
-              {debtors.length === 0 ? (
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-5 text-center text-xs text-emerald-400">
-                  Nenhum jogador com fiado em aberto — tudo quitado!
+          {fiadoEnabled && (
+            <Card>
+              <CardHeader className="flex-row items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle
+                    className="h-4 w-4 text-rose-400"
+                    aria-hidden="true"
+                  />
+                  <CardTitle>Devedores com Fiado em Aberto</CardTitle>
                 </div>
-              ) : (
-                <>
-                  {(expandedSections.debtors
-                    ? debtors
-                    : debtors.slice(0, 2)
-                  ).map((player) => {
-                    const divida = Math.abs(Number(player.saldo_atual ?? 0));
-                    const waUrl = buildPlayerStatementWhatsAppUrl({
-                      player,
-                      clubSettings,
-                      recentTransactions: [],
-                    });
+                <Link
+                  href="/jogadores?filtro=fiado_aberto"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+                >
+                  <span>Ver todos ({debtors.length})</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </CardHeader>
 
-                    return (
-                      <div
-                        key={player.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-zinc-100">
-                            {player.nick}
-                          </p>
-                          <p className="truncate text-xs text-zinc-400">
-                            {player.nome} •{" "}
-                            <span className="font-mono text-zinc-500">
-                              ID {player.id_suprema}
+              <CardContent className="space-y-2.5">
+                {debtors.length === 0 ? (
+                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-5 text-center text-xs text-emerald-400">
+                    Nenhum jogador com fiado em aberto — tudo quitado!
+                  </div>
+                ) : (
+                  <>
+                    {(expandedSections.debtors
+                      ? debtors
+                      : debtors.slice(0, 2)
+                    ).map((player) => {
+                      const divida = Math.abs(Number(player.saldo_atual ?? 0));
+                      const waUrl = buildPlayerStatementWhatsAppUrl({
+                        player,
+                        clubSettings,
+                        recentTransactions: [],
+                      });
+
+                      return (
+                        <div
+                          key={player.id}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-zinc-100">
+                              {player.nick}
+                            </p>
+                            <p className="truncate text-xs text-zinc-400">
+                              {player.nome} •{" "}
+                              <span className="font-mono text-zinc-500">
+                                ID {player.id_suprema}
+                              </span>
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2.5">
+                            <span className="money text-sm font-bold text-rose-400">
+                              {formatCurrency(divida)}
                             </span>
-                          </p>
+
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Cobrar ${player.nick} no WhatsApp`}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20"
+                            >
+                              <MessageCircle
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              <span>Cobrar</span>
+                              <ExternalLink
+                                className="h-3 w-3"
+                                aria-hidden="true"
+                              />
+                            </a>
+                          </div>
                         </div>
+                      );
+                    })}
 
-                        <div className="flex items-center gap-2.5">
-                          <span className="money text-sm font-bold text-rose-400">
-                            {formatCurrency(divida)}
-                          </span>
-
-                          <a
-                            href={waUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title={`Cobrar ${player.nick} no WhatsApp`}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20"
-                          >
-                            <MessageCircle
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                            <span>Cobrar</span>
-                            <ExternalLink
-                              className="h-3 w-3"
-                              aria-hidden="true"
-                            />
-                          </a>
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {debtors.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() => toggleSection("debtors")}
-                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/60 py-2 text-xs font-semibold text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
-                    >
-                      {expandedSections.debtors ? (
-                        <>
-                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Recolher</span>
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Expandir ({debtors.length} devedores)</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-                </>
-              )}
-            </CardContent>
-          </Card>
+                    {debtors.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => toggleSection("debtors")}
+                        className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/60 py-2 text-xs font-semibold text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
+                      >
+                        {expandedSections.debtors ? (
+                          <>
+                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Recolher</span>
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Expandir ({debtors.length} devedores)</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Últimas 8 Movimentações */}
           <Card>
@@ -1009,25 +1024,30 @@ export function DashboardClient({
         initialTab="enviar_fichas"
         players={activePlayers}
         pendingEntries={pendingChipEntries}
+        fiadoEnabled={fiadoEnabled}
         onSuccess={handleRefresh}
       />
 
-      <OpenTableModal
-        key={openTableModalKey}
-        isOpen={openTableModalVisible}
-        onClose={() => setOpenTableModalVisible(false)}
-        templates={templates}
-        defaults={defaults}
-        onSuccess={handleRefresh}
-      />
+      {mesasEnabled && (
+        <>
+          <OpenTableModal
+            key={openTableModalKey}
+            isOpen={openTableModalVisible}
+            onClose={() => setOpenTableModalVisible(false)}
+            templates={templates}
+            defaults={defaults}
+            onSuccess={handleRefresh}
+          />
 
-      <CloseTableModal
-        key={closeTableKey}
-        isOpen={Boolean(closingTable)}
-        onClose={() => setClosingTable(null)}
-        table={closingTable}
-        onSuccess={handleRefresh}
-      />
+          <CloseTableModal
+            key={closeTableKey}
+            isOpen={Boolean(closingTable)}
+            onClose={() => setClosingTable(null)}
+            table={closingTable}
+            onSuccess={handleRefresh}
+          />
+        </>
+      )}
 
       <PlayerFormModal
         key={playerModalKey}

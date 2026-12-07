@@ -1,8 +1,15 @@
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { normalizeClubFeatures } from "@/lib/clubs/theme";
 import { createClient } from "@/lib/supabase/server";
 
+export const ACTIVE_CLUB_COOKIE = "clube_ph_active_club_id";
+
 const ALLOWED_ROLES = new Set(["gestor", "socio_gestor"]);
+
+const CLUB_SELECT =
+  "id, slug, nome, id_suprema, plataforma, tipo_operacao, chave_pix, theme_color, logo_url, rake_padrao_percent, cucurucho_padrao, divisao_socios_definida, divisao_socios_json, features, plano, ativo, created_at, updated_at";
 
 export const requireManager = cache(async function requireManager() {
   const supabase = await createClient();
@@ -18,7 +25,7 @@ export const requireManager = cache(async function requireManager() {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("id, nome, nick, role, ativo, created_at")
+    .select("id, club_id, email, nome, nick, role, is_super_admin, ativo, created_at")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -31,5 +38,62 @@ export const requireManager = cache(async function requireManager() {
     redirect("/acesso-negado");
   }
 
-  return { user, profile, supabase };
+  const isSuperAdmin = Boolean(profile.is_super_admin);
+  let targetClubId = profile.club_id ?? null;
+
+  if (isSuperAdmin) {
+    const cookieStore = await cookies();
+    const cookieClubId = cookieStore.get(ACTIVE_CLUB_COOKIE)?.value?.trim();
+    if (cookieClubId) {
+      targetClubId = cookieClubId;
+    }
+  }
+
+  let club = null;
+
+  if (targetClubId) {
+    const { data: clubData } = await supabase
+      .from("clubs")
+      .select(CLUB_SELECT)
+      .eq("id", targetClubId)
+      .maybeSingle();
+    club = clubData ?? null;
+  }
+
+  if (!club && isSuperAdmin) {
+    const { data: fallbackClub } = await supabase
+      .from("clubs")
+      .select(CLUB_SELECT)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    club = fallbackClub ?? null;
+  }
+
+  if (!club || (!isSuperAdmin && club.ativo !== true)) {
+    redirect("/acesso-negado");
+  }
+
+  const normalizedClub = {
+    ...club,
+    features: normalizeClubFeatures(club.features),
+  };
+
+  return {
+    user,
+    profile,
+    isSuperAdmin,
+    club: normalizedClub,
+    clubId: normalizedClub.id,
+    features: normalizedClub.features,
+    supabase,
+  };
 });
+
+export async function requireSuperAdmin() {
+  const context = await requireManager();
+  if (!context.isSuperAdmin) {
+    redirect("/dashboard");
+  }
+  return context;
+}

@@ -8,7 +8,7 @@ const TX_SELECT =
   "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_inicial, valor_pago_ou_abatido, valor_recebido_pix, marcado_pago_direto, gerar_saque_pix, metodo_quitacao_card, observacoes, created_by, paid_by, paid_at, pagamento_confirmado_at, pagamento_confirmado_by, created_at";
 
 export default async function MovimentacoesPage() {
-  const { supabase } = await requireManager();
+  const { clubId, features, supabase } = await requireManager();
 
   const [
     playersResult,
@@ -24,30 +24,38 @@ export default async function MovimentacoesPage() {
       .select(
         "id, nome, nick, id_suprema, telefone, funcao, limite_fiado, saldo_atual, ativo"
       )
+      .eq("club_id", clubId)
       .order("nick", { ascending: true }),
     supabase
       .from("transactions")
       .select(TX_SELECT)
+      .eq("club_id", clubId)
       .order("created_at", { ascending: false })
       .limit(300),
     supabase
       .from("transactions")
       .select(TX_SELECT)
+      .eq("club_id", clubId)
       .eq("tipo", "buyin_fiado")
       .eq("status_pagamento", "pendente")
       .order("created_at", { ascending: false }),
     supabase
       .from("transactions")
       .select(TX_SELECT)
+      .eq("club_id", clubId)
       .eq("status_saque", "pendente")
       .order("created_at", { ascending: true }),
-    supabase.from("profiles").select("id, nome, nick"),
-    supabase.rpc("get_caixa_summary"),
+    supabase
+      .from("profiles")
+      .select("id, nome, nick")
+      .or(`club_id.eq.${clubId},is_super_admin.eq.true`),
+    supabase.rpc("get_caixa_summary", { p_club_id: clubId }),
     supabase
       .from("transaction_audit_logs")
       .select(
         "id, transaction_id, player_id, player_nick, player_nome, acao, dados_anteriores, dados_novos, performed_by, performed_at"
       )
+      .eq("club_id", clubId)
       .order("performed_at", { ascending: false })
       .limit(100),
   ]);
@@ -146,6 +154,7 @@ export default async function MovimentacoesPage() {
       allTransactions={enrichedTransactions}
       caixaSummary={summaryResult.data ?? null}
       auditLogs={auditLogs}
+      features={features}
     />
   );
 }

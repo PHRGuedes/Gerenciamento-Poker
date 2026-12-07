@@ -6,8 +6,8 @@ import { getDashboardMetrics } from "@/lib/queries/dashboard";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const { profile, supabase } = await requireManager();
-  const dashboardData = await getDashboardMetrics(supabase);
+  const { profile, club, features, supabase } = await requireManager();
+  const dashboardData = await getDashboardMetrics(supabase, club);
 
   if (!dashboardData.ok) {
     return (
@@ -44,6 +44,7 @@ export default async function DashboardPage() {
       recentTransactions={dashboardData.recentTransactions}
       clubSettings={dashboardData.clubSettings}
       defaults={dashboardData.defaults}
+      features={features}
       serverNowIso={new Date().toISOString()}
     />
   );

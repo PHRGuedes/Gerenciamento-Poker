@@ -37,7 +37,7 @@ function parsePositiveAmount(rawValue) {
 }
 
 export async function createExpenseAction(data) {
-  const { user, supabase } = await requireManager();
+  const { user, clubId, supabase } = await requireManager();
 
   const fieldErrors = {};
   const descricao = String(data?.descricao ?? "").trim();
@@ -73,6 +73,7 @@ export async function createExpenseAction(data) {
   const { data: created, error } = await supabase
     .from("expenses")
     .insert({
+      club_id: clubId,
       descricao,
       categoria,
       valor,
@@ -100,7 +101,7 @@ export async function createExpenseAction(data) {
 }
 
 export async function deleteExpenseAction(id) {
-  const { supabase } = await requireManager();
+  const { clubId, supabase } = await requireManager();
 
   if (!id) {
     return {
@@ -109,7 +110,11 @@ export async function deleteExpenseAction(id) {
     };
   }
 
-  const { error } = await supabase.from("expenses").delete().eq("id", id);
+  const { error } = await supabase
+    .from("expenses")
+    .delete()
+    .eq("id", id)
+    .eq("club_id", clubId);
 
   if (error) {
     return {
@@ -128,7 +133,7 @@ export async function deleteExpenseAction(id) {
 }
 
 export async function createWithdrawalAction(data) {
-  const { user, supabase } = await requireManager();
+  const { user, clubId, supabase } = await requireManager();
 
   const fieldErrors = {};
   const partnerId = data?.partner_id ? String(data.partner_id).trim() : null;
@@ -161,6 +166,7 @@ export async function createWithdrawalAction(data) {
   const { data: created, error } = await supabase
     .from("partner_withdrawals")
     .insert({
+      club_id: clubId,
       partner_id: partnerId || null,
       nome_socio: nomeSocio,
       valor,
@@ -190,7 +196,7 @@ export async function createWithdrawalAction(data) {
 }
 
 export async function deleteWithdrawalAction(id) {
-  const { supabase } = await requireManager();
+  const { clubId, supabase } = await requireManager();
 
   if (!id) {
     return {
@@ -202,7 +208,8 @@ export async function deleteWithdrawalAction(id) {
   const { error } = await supabase
     .from("partner_withdrawals")
     .delete()
-    .eq("id", id);
+    .eq("id", id)
+    .eq("club_id", clubId);
 
   if (error) {
     return {

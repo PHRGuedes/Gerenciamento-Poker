@@ -5,24 +5,18 @@ import { requireManager } from "@/lib/auth/require-manager";
 export const dynamic = "force-dynamic";
 
 export default async function JogadoresPage({ searchParams }) {
-  const { supabase } = await requireManager();
+  const { club, clubId, supabase } = await requireManager();
   const resolvedParams = await searchParams;
   const initialStatusFilter = String(resolvedParams?.filtro ?? "todos");
 
-  const [playersResult, settingsResult] = await Promise.all([
-    supabase
-      .from("players")
-      .select(
-        "id, nome, nick, id_suprema, telefone, funcao, limite_fiado, saldo_atual, ativo, observacoes, created_at, updated_at"
-      )
-      .order("ativo", { ascending: false })
-      .order("nick", { ascending: true }),
-    supabase
-      .from("club_settings")
-      .select("id, nome_clube, id_suprema, plataforma, chave_pix")
-      .eq("id", 1)
-      .maybeSingle(),
-  ]);
+  const playersResult = await supabase
+    .from("players")
+    .select(
+      "id, nome, nick, id_suprema, telefone, funcao, limite_fiado, saldo_atual, ativo, observacoes, created_at, updated_at"
+    )
+    .eq("club_id", clubId)
+    .order("ativo", { ascending: false })
+    .order("nick", { ascending: true });
 
   if (playersResult.error) {
     return (
@@ -49,7 +43,7 @@ export default async function JogadoresPage({ searchParams }) {
   return (
     <PlayersClient
       initialPlayers={playersResult.data ?? []}
-      clubSettings={settingsResult.data ?? null}
+      clubSettings={club ? { ...club, nome_clube: club.nome } : null}
       initialStatusFilter={initialStatusFilter}
     />
   );

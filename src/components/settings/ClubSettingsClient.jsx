@@ -20,8 +20,8 @@ import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/ToastProvider";
 
 const DEFAULT_PARTNERS = [
-  { nome: "Pedro Henrique (beiyashii)", percentual: "50" },
-  { nome: "Pedro (Plebeu louco)", percentual: "50" },
+  { nome: "Sócio 1", percentual: "50" },
+  { nome: "Sócio 2", percentual: "50" },
 ];
 
 export function ClubSettingsClient({ initialSettings }) {
@@ -125,7 +125,9 @@ export function ClubSettingsClient({ initialSettings }) {
         return;
       }
 
-      toast.success("Configurações do Clube do Ph salvas com sucesso!");
+      toast.success(
+        `Configurações de ${formData.nome_clube || "clube"} salvas com sucesso!`
+      );
       router.refresh();
     } catch {
       const message = "Erro inesperado ao salvar configurações.";
