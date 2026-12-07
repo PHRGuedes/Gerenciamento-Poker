@@ -126,7 +126,11 @@ export function PlayerSearchCombobox({
               {selectedPlayer.nick}
             </span>
             <span className="ml-1.5 text-xs text-zinc-400">
-              ({selectedPlayer.nome} • ID {selectedPlayer.id_suprema})
+              ({selectedPlayer.nome}
+              {selectedPlayer.id_suprema
+                ? ` • ID ${selectedPlayer.id_suprema}`
+                : ""}
+              )
             </span>
           </div>
 
@@ -205,7 +209,8 @@ export function PlayerSearchCombobox({
                       {player.nick}
                     </p>
                     <p className="truncate text-xs text-zinc-400">
-                      {player.nome} • ID {player.id_suprema}
+                      {player.nome}
+                      {player.id_suprema ? ` • ID ${player.id_suprema}` : ""}
                     </p>
                   </div>
 

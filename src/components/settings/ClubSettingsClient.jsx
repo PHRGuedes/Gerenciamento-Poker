@@ -17,7 +17,14 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/ToastProvider";
+
+const OPERATION_TYPE_OPTIONS = [
+  { value: "online", label: "Clube Online (App)" },
+  { value: "fisica", label: "Casa Física (Presencial)" },
+  { value: "hibrida", label: "Híbrida (Online + Física)" },
+];
 
 const DEFAULT_PARTNERS = [
   { nome: "Sócio 1", percentual: "50" },
@@ -38,14 +45,21 @@ export function ClubSettingsClient({ initialSettings }) {
       : DEFAULT_PARTNERS;
 
   const [formData, setFormData] = useState({
-    nome_clube: initialSettings?.nome_clube ?? "Clube do Ph",
-    id_suprema: initialSettings?.id_suprema ?? "66724",
-    plataforma: initialSettings?.plataforma ?? "Suprema",
-    chave_pix: initialSettings?.chave_pix ?? "039.678.821.10",
-    rake_padrao_percent: String(
-      Number(initialSettings?.rake_padrao_percent ?? 5)
-    ),
-    cucurucho_padrao: String(Number(initialSettings?.cucurucho_padrao ?? 3)),
+    nome_clube: initialSettings?.nome_clube ?? "",
+    tipo_operacao: initialSettings?.tipo_operacao ?? "online",
+    id_suprema: initialSettings?.id_suprema ?? "",
+    plataforma: initialSettings?.plataforma ?? "",
+    chave_pix: initialSettings?.chave_pix ?? "",
+    rake_padrao_percent:
+      initialSettings?.rake_padrao_percent !== undefined &&
+      initialSettings?.rake_padrao_percent !== null
+        ? String(Number(initialSettings.rake_padrao_percent))
+        : "0",
+    cucurucho_padrao:
+      initialSettings?.cucurucho_padrao !== undefined &&
+      initialSettings?.cucurucho_padrao !== null
+        ? String(Number(initialSettings.cucurucho_padrao))
+        : "0",
     divisao_socios_definida: Boolean(
       initialSettings?.divisao_socios_definida ?? false
     ),
@@ -155,7 +169,13 @@ export function ClubSettingsClient({ initialSettings }) {
 
         <Badge variant="success">
           <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>ID {formData.id_suprema || "66724"}</span>
+          <span>
+            {formData.id_suprema
+              ? `ID ${formData.id_suprema}`
+              : formData.tipo_operacao === "fisica"
+                ? "Clube Presencial"
+                : "Configurações"}
+          </span>
         </Badge>
       </header>
 
@@ -179,7 +199,7 @@ export function ClubSettingsClient({ initialSettings }) {
             <CardTitle>Dados Gerais e Parâmetros Padrão</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input
                 label="Nome do Clube *"
                 name="nome_clube"
@@ -192,10 +212,35 @@ export function ClubSettingsClient({ initialSettings }) {
                 disabled={submitting}
               />
 
+              <Select
+                label="Tipo de Operação"
+                name="tipo_operacao"
+                options={OPERATION_TYPE_OPTIONS}
+                value={formData.tipo_operacao}
+                onChange={(event) =>
+                  handleFieldChange("tipo_operacao", event.target.value)
+                }
+                disabled={submitting}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input
-                label="ID na Plataforma *"
+                label="Plataforma / Local (opcional)"
+                name="plataforma"
+                placeholder="Ex.: Suprema ou Clube Físico"
+                value={formData.plataforma}
+                onChange={(event) =>
+                  handleFieldChange("plataforma", event.target.value)
+                }
+                error={fieldErrors.plataforma}
+                disabled={submitting}
+              />
+
+              <Input
+                label="ID na Plataforma (opcional)"
                 name="id_suprema"
-                required
+                placeholder="Apenas se operar online"
                 inputClassName="font-mono"
                 value={formData.id_suprema}
                 onChange={(event) =>
@@ -204,43 +249,31 @@ export function ClubSettingsClient({ initialSettings }) {
                 error={fieldErrors.id_suprema}
                 disabled={submitting}
               />
-
-              <Input
-                label="Plataforma *"
-                name="plataforma"
-                required
-                value={formData.plataforma}
-                onChange={(event) =>
-                  handleFieldChange("plataforma", event.target.value)
-                }
-                error={fieldErrors.plataforma}
-                disabled={submitting}
-              />
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Input
-                label="Chave Pix Oficial *"
+                label="Chave Pix (opcional)"
                 name="chave_pix"
-                required
+                placeholder="Opcional para clubes presenciais"
                 inputClassName="font-mono"
                 value={formData.chave_pix}
                 onChange={(event) =>
                   handleFieldChange("chave_pix", event.target.value)
                 }
                 error={fieldErrors.chave_pix}
-                hint="Exibida automaticamente nas mensagens de cobrança no WhatsApp."
+                hint="Exibida automaticamente nas mensagens de cobrança no WhatsApp quando preenchida."
                 disabled={submitting}
               />
 
               <Input
-                label="Rake Padrão (%) *"
+                label="Rake Padrão (%)"
                 name="rake_padrao_percent"
                 type="number"
                 min="0"
                 max="100"
                 step="0.01"
-                required
+                placeholder="0"
                 inputClassName="money"
                 value={formData.rake_padrao_percent}
                 onChange={(event) =>
@@ -251,12 +284,12 @@ export function ClubSettingsClient({ initialSettings }) {
               />
 
               <Input
-                label="Cucurucho Padrão (R$) *"
+                label="Cucurucho Padrão (R$)"
                 name="cucurucho_padrao"
                 type="number"
                 min="0"
                 step="0.01"
-                required
+                placeholder="0"
                 inputClassName="money"
                 value={formData.cucurucho_padrao}
                 onChange={(event) =>

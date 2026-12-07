@@ -44,27 +44,36 @@ export function buildPlayerStatementMessage({
   recentTransactions = [],
   unpaidEntries = [],
 }) {
-  const clubName = clubSettings?.nome_clube || "Clube do Ph";
-  const clubSupremaId = clubSettings?.id_suprema || "66724";
-  const pixKey = clubSettings?.chave_pix || "039.678.821.10";
+  const clubName = clubSettings?.nome_clube || "Clube";
+  const clubPlatform = clubSettings?.plataforma || "";
+  const clubSupremaId = clubSettings?.id_suprema || "";
+  const pixKey = clubSettings?.chave_pix || "";
 
   const saldo = Number(player?.saldo_atual ?? 0);
 
-  const lines = [
-    `*${clubName}* (Suprema • ID ${clubSupremaId})`,
-    `Extrato do Jogador`,
-    "",
-    `Jogador: *${player?.nome || "—"}* (${player?.nick || "—"})`,
-    `ID Suprema: ${player?.id_suprema || "—"}`,
-  ];
+  const clubHeader = clubSupremaId
+    ? `*${clubName}* (${clubPlatform ? `${clubPlatform} • ` : ""}ID ${clubSupremaId})`
+    : `*${clubName}*`;
+
+  const lines = [clubHeader, `Extrato do Jogador`, ""];
+
+  lines.push(
+    `Jogador: *${player?.nome || "—"}*${
+      player?.nick && player.nick !== player.nome ? ` (${player.nick})` : ""
+    }`
+  );
+  if (player?.id_suprema) {
+    lines.push(`ID na plataforma: ${player.id_suprema}`);
+  }
 
   if (saldo < 0) {
     lines.push(
       `Situação: *Fiado em aberto*`,
-      `Valor pendente para quitação: *${formatCurrency(Math.abs(saldo))}*`,
-      "",
-      `Chave Pix para pagamento: *${pixKey}*`
+      `Valor pendente para quitação: *${formatCurrency(Math.abs(saldo))}*`
     );
+    if (pixKey) {
+      lines.push("", `Chave Pix para pagamento: *${pixKey}*`);
+    }
   } else if (saldo > 0) {
     lines.push(
       `Situação: *Saldo positivo (crédito)*`,
@@ -161,12 +170,17 @@ export function buildPlayerStatementWhatsAppUrl({
  * Monta o resumo de fechamento diário para enviar no grupo dos sócios via WhatsApp.
  */
 export function buildDailyClosingMessage({ metrics, clubSettings = null }) {
-  const clubName = clubSettings?.nome_clube || "Clube do Ph";
-  const clubSupremaId = clubSettings?.id_suprema || "66724";
+  const clubName = clubSettings?.nome_clube || "Clube";
+  const clubPlatform = clubSettings?.plataforma || "";
+  const clubSupremaId = clubSettings?.id_suprema || "";
   const daily = metrics?.daily ?? {};
 
+  const clubHeader = clubSupremaId
+    ? `*${clubName}* (${clubPlatform ? `${clubPlatform} • ` : ""}ID ${clubSupremaId})`
+    : `*${clubName}*`;
+
   const lines = [
-    `*${clubName}* (Suprema • ID ${clubSupremaId})`,
+    clubHeader,
     `*Fechamento do Dia — ${formatDate(metrics?.todayIso)}*`,
     "",
     `*Movimentação de Hoje:*`,

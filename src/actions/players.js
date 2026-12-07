@@ -42,14 +42,6 @@ function validatePlayerData(data) {
     fieldErrors.nome = "Informe o nome do jogador.";
   }
 
-  if (!nick) {
-    fieldErrors.nick = "Informe o nick do jogador na Suprema.";
-  }
-
-  if (!idSuprema) {
-    fieldErrors.id_suprema = "Informe o ID Suprema do jogador.";
-  }
-
   if (!ALLOWED_FUNCTIONS.has(funcao)) {
     fieldErrors.funcao = "Selecione uma função válida.";
   }
@@ -67,12 +59,14 @@ function validatePlayerData(data) {
     };
   }
 
+  const finalNick = nick || nome;
+
   return {
     valid: true,
     payload: {
       nome,
-      nick,
-      id_suprema: idSuprema,
+      nick: finalNick,
+      id_suprema: idSuprema || null,
       telefone: telefone || null,
       funcao,
       limite_fiado: Math.round(parsedLimite * 100) / 100,

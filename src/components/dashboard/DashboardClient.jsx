@@ -226,9 +226,13 @@ export function DashboardClient({
             </Badge>
           </div>
           <p className="mt-1 text-sm text-zinc-400">
-            {clubSettings?.nome_clube || "Clube do Ph"} • Suprema ID{" "}
-            {clubSettings?.id_suprema || "66724"} — visão em tempo real de
-            caixa, fiado e mesas.
+            {clubSettings?.nome_clube || "Clube"}
+            {clubSettings?.id_suprema
+              ? ` • ${clubSettings?.plataforma || "Online"} ID ${clubSettings.id_suprema}`
+              : clubSettings?.tipo_operacao === "fisica"
+                ? " • Clube Presencial"
+                : ""}{" "}
+            — visão em tempo real de caixa, fiado e mesas.
           </p>
         </div>
 
@@ -851,10 +855,16 @@ export function DashboardClient({
                               {player.nick}
                             </p>
                             <p className="truncate text-xs text-zinc-400">
-                              {player.nome} •{" "}
-                              <span className="font-mono text-zinc-500">
-                                ID {player.id_suprema}
-                              </span>
+                              {player.nome}
+                              {player.id_suprema && (
+                                <>
+                                  {" "}
+                                  •{" "}
+                                  <span className="font-mono text-zinc-500">
+                                    ID {player.id_suprema}
+                                  </span>
+                                </>
+                              )}
                             </p>
                           </div>
 

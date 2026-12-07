@@ -117,21 +117,27 @@ export function PlayersTable({
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-                <button
-                  type="button"
-                  onClick={() => handleCopySupremaId(player.id_suprema)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-400"
-                >
-                  <span>ID {player.id_suprema}</span>
-                  {copiedId === player.id_suprema ? (
-                    <Check
-                      className="h-3.5 w-3.5 text-emerald-400"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
-                  )}
-                </button>
+                {player.id_suprema ? (
+                  <button
+                    type="button"
+                    onClick={() => handleCopySupremaId(player.id_suprema)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-400"
+                  >
+                    <span>ID {player.id_suprema}</span>
+                    {copiedId === player.id_suprema ? (
+                      <Check
+                        className="h-3.5 w-3.5 text-emerald-400"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                    )}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center rounded-lg border border-zinc-800 bg-zinc-950/60 px-2.5 py-1.5 text-zinc-500">
+                    Presencial / Sem ID
+                  </span>
+                )}
 
                 {player.telefone && (
                   <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-zinc-300">
@@ -241,26 +247,30 @@ export function PlayersTable({
                     </td>
 
                     <td className="px-4 py-3.5">
-                      <button
-                        type="button"
-                        onClick={() => handleCopySupremaId(player.id_suprema)}
-                        title="Copiar ID Suprema"
-                        aria-label={`Copiar ID Suprema ${player.id_suprema}`}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-400"
-                      >
-                        <span>{player.id_suprema}</span>
-                        {copiedId === player.id_suprema ? (
-                          <Check
-                            className="h-3.5 w-3.5 text-emerald-400"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Copy
-                            className="h-3.5 w-3.5 text-zinc-500"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </button>
+                      {player.id_suprema ? (
+                        <button
+                          type="button"
+                          onClick={() => handleCopySupremaId(player.id_suprema)}
+                          title="Copiar ID na plataforma"
+                          aria-label={`Copiar ID ${player.id_suprema}`}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-400"
+                        >
+                          <span>{player.id_suprema}</span>
+                          {copiedId === player.id_suprema ? (
+                            <Check
+                              className="h-3.5 w-3.5 text-emerald-400"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Copy
+                              className="h-3.5 w-3.5 text-zinc-500"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-zinc-500">—</span>
+                      )}
                     </td>
 
                     <td className="px-4 py-3.5 text-zinc-300 whitespace-nowrap">

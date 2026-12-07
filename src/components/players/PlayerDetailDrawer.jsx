@@ -174,21 +174,25 @@ export function PlayerDetailDrawer({ isOpen, onClose, player, clubSettings }) {
             {player.ativo ? "Cadastro Ativo" : "Cadastro Bloqueado"}
           </Badge>
 
-          <button
-            type="button"
-            onClick={handleCopySupremaId}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950 px-3 py-1 font-mono text-xs text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-400"
-          >
-            <span>ID Suprema: {player.id_suprema}</span>
-            {copiedId ? (
-              <Check
-                className="h-3.5 w-3.5 text-emerald-400"
-                aria-hidden="true"
-              />
-            ) : (
-              <Copy className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
-            )}
-          </button>
+          {player.id_suprema ? (
+            <button
+              type="button"
+              onClick={handleCopySupremaId}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950 px-3 py-1 font-mono text-xs text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-400"
+            >
+              <span>ID: {player.id_suprema}</span>
+              {copiedId ? (
+                <Check
+                  className="h-3.5 w-3.5 text-emerald-400"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+              )}
+            </button>
+          ) : (
+            <Badge variant="neutral">Presencial / Sem ID</Badge>
+          )}
 
           {player.telefone ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950 px-3 py-1 text-xs text-zinc-300">

@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { requireManager } from "@/lib/auth/require-manager";
 
-function parseDecimal(rawValue) {
+const ALLOWED_OPERATION_TYPES = new Set(["online", "fisica", "hibrida"]);
+
+function parseDecimal(rawValue, fallback = NaN) {
   if (rawValue === null || rawValue === undefined || rawValue === "") {
-    return NaN;
+    return fallback;
   }
 
   if (typeof rawValue === "number") {
@@ -33,25 +35,16 @@ export async function updateClubSettingsAction(data) {
   const nomeClube = String(data?.nome_clube ?? "").trim();
   const idSuprema = String(data?.id_suprema ?? "").trim();
   const plataforma = String(data?.plataforma ?? "").trim();
+  const tipoOperacao = ALLOWED_OPERATION_TYPES.has(data?.tipo_operacao)
+    ? data.tipo_operacao
+    : undefined;
   const chavePix = String(data?.chave_pix ?? "").trim();
-  const rakePadrao = parseDecimal(data?.rake_padrao_percent);
-  const cucuruchoPadrao = parseDecimal(data?.cucurucho_padrao);
+  const rakePadrao = parseDecimal(data?.rake_padrao_percent, 0);
+  const cucuruchoPadrao = parseDecimal(data?.cucurucho_padrao, 0);
   const divisaoDefinida = Boolean(data?.divisao_socios_definida);
 
   if (!nomeClube) {
     fieldErrors.nome_clube = "Informe o nome do clube.";
-  }
-
-  if (!idSuprema) {
-    fieldErrors.id_suprema = "Informe o ID do clube na Suprema.";
-  }
-
-  if (!plataforma) {
-    fieldErrors.plataforma = "Informe a plataforma.";
-  }
-
-  if (!chavePix) {
-    fieldErrors.chave_pix = "Informe a chave Pix oficial do clube.";
   }
 
   if (Number.isNaN(rakePadrao) || rakePadrao < 0 || rakePadrao > 100) {
@@ -112,18 +105,24 @@ export async function updateClubSettingsAction(data) {
     };
   }
 
+  const updatePayload = {
+    nome: nomeClube,
+    id_suprema: idSuprema,
+    plataforma,
+    chave_pix: chavePix,
+    rake_padrao_percent: Math.round(rakePadrao * 100) / 100,
+    cucurucho_padrao: Math.round(cucuruchoPadrao * 100) / 100,
+    divisao_socios_definida: divisaoDefinida,
+    divisao_socios_json: divisaoDefinida ? sanitizedPartners : [],
+  };
+
+  if (tipoOperacao) {
+    updatePayload.tipo_operacao = tipoOperacao;
+  }
+
   const { data: updated, error } = await supabase
     .from("clubs")
-    .update({
-      nome: nomeClube,
-      id_suprema: idSuprema,
-      plataforma,
-      chave_pix: chavePix,
-      rake_padrao_percent: Math.round(rakePadrao * 100) / 100,
-      cucurucho_padrao: Math.round(cucuruchoPadrao * 100) / 100,
-      divisao_socios_definida: divisaoDefinida,
-      divisao_socios_json: divisaoDefinida ? sanitizedPartners : [],
-    })
+    .update(updatePayload)
     .eq("id", clubId)
     .select("*")
     .single();

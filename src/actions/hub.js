@@ -67,7 +67,7 @@ export async function createClubAction(data) {
 
   const nome = String(data?.nome ?? "").trim();
   const idSuprema = String(data?.id_suprema ?? "").trim();
-  const plataforma = String(data?.plataforma ?? "Suprema").trim() || "Suprema";
+  const plataforma = String(data?.plataforma ?? "").trim();
   const tipoOperacao = ALLOWED_TYPES.has(data?.tipo_operacao)
     ? data.tipo_operacao
     : "online";
@@ -148,7 +148,7 @@ export async function updateClubByAdminAction(clubId, data) {
   const payload = {
     nome,
     id_suprema: String(data?.id_suprema ?? "").trim(),
-    plataforma: String(data?.plataforma ?? "Suprema").trim() || "Suprema",
+    plataforma: String(data?.plataforma ?? "").trim(),
     tipo_operacao: ALLOWED_TYPES.has(data?.tipo_operacao)
       ? data.tipo_operacao
       : "online",

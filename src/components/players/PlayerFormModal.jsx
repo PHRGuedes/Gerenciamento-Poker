@@ -55,12 +55,6 @@ export function PlayerFormModal({ isOpen, onClose, player, onSuccess }) {
     if (!formData.nome.trim()) {
       errors.nome = "Informe o nome do jogador.";
     }
-    if (!formData.nick.trim()) {
-      errors.nick = "Informe o nick na Suprema.";
-    }
-    if (!formData.id_suprema.trim()) {
-      errors.id_suprema = "Informe o ID Suprema.";
-    }
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -106,11 +100,11 @@ export function PlayerFormModal({ isOpen, onClose, player, onSuccess }) {
     <Modal
       isOpen={isOpen}
       onClose={submitting ? undefined : onClose}
-      title={isEditing ? `Editar jogador — ${player.nick}` : "Novo Jogador"}
+      title={isEditing ? `Editar jogador — ${player.nick || player.nome}` : "Novo Jogador"}
       description={
         isEditing
           ? "Atualize os dados cadastrais do jogador."
-          : "Cadastre um novo membro do Clube do Ph na Suprema (ID 66724)."
+          : "Cadastre um novo membro do clube (apenas o nome é obrigatório)."
       }
       size="md"
       footer={
@@ -181,10 +175,9 @@ export function PlayerFormModal({ isOpen, onClose, player, onSuccess }) {
           />
 
           <Input
-            label="Nick na Suprema *"
+            label="Apelido / Nick (opcional)"
             name="nick"
-            required
-            placeholder="Ex.: beiyashii"
+            placeholder="Usa o nome se ficar em branco"
             value={formData.nick}
             onChange={(event) => handleChange("nick", event.target.value)}
             error={fieldErrors.nick}
@@ -194,10 +187,9 @@ export function PlayerFormModal({ isOpen, onClose, player, onSuccess }) {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
-            label="ID Suprema *"
+            label="ID na Plataforma (opcional)"
             name="id_suprema"
-            required
-            placeholder="Ex.: 1636129"
+            placeholder="Apenas se jogar online (ex.: 1636129)"
             inputClassName="font-mono"
             value={formData.id_suprema}
             onChange={(event) => handleChange("id_suprema", event.target.value)}
@@ -206,7 +198,7 @@ export function PlayerFormModal({ isOpen, onClose, player, onSuccess }) {
           />
 
           <Input
-            label="Telefone / WhatsApp"
+            label="Telefone / WhatsApp (opcional)"
             name="telefone"
             type="tel"
             placeholder="Ex.: 64 9 9301 2173"
