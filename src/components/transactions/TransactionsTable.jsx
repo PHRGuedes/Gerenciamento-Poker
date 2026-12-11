@@ -18,7 +18,14 @@ import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/ToastProvider";
-import { formatCurrency, formatDateTime } from "@/lib/utils/formatters";
+import {
+  DATE_FILTER_OPTIONS,
+  buildSaoPauloDateFilterBounds,
+  formatCurrency,
+  formatDateTime,
+  matchesSaoPauloDateBounds,
+  toSaoPauloDateIso,
+} from "@/lib/utils/formatters";
 
 const TYPE_META = {
   buyin_pix: { label: "Buy-in Pix", variant: "success" },
@@ -42,25 +49,6 @@ const WITHDRAWAL_META = {
 };
 
 const PAGE_SIZE = 50;
-
-const SAO_PAULO_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Sao_Paulo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-function toSaoPauloDateIso(value) {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return SAO_PAULO_DATE_FORMATTER.format(date);
-}
-
-function shiftIsoDays(isoDate, deltaDays) {
-  const date = new Date(`${isoDate}T12:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + deltaDays);
-  return date.toISOString().slice(0, 10);
-}
 
 export function TransactionsTable({
   transactions,
@@ -93,10 +81,11 @@ export function TransactionsTable({
     dateFilter !== "todas";
 
   const filteredTransactions = useMemo(() => {
-    const todayIso = toSaoPauloDateIso(new Date());
-    const yesterdayIso = shiftIsoDays(todayIso, -1);
-    const sevenDaysAgoIso = shiftIsoDays(todayIso, -6);
-    const monthStartIso = `${todayIso.slice(0, 7)}-01`;
+    const dateBounds = buildSaoPauloDateFilterBounds(
+      dateFilter,
+      customStartDate,
+      customEndDate
+    );
 
     return transactions.filter((tx) => {
       if (playerFilter !== "todos" && tx.player_id !== playerFilter) {
@@ -111,42 +100,8 @@ export function TransactionsTable({
       if (withdrawalFilter !== "todos" && tx.status_saque !== withdrawalFilter) {
         return false;
       }
-
-      if (dateFilter !== "todas") {
-        const txDateIso = toSaoPauloDateIso(tx.created_at);
-        if (!txDateIso) return false;
-
-        if (dateFilter === "hoje" && txDateIso !== todayIso) {
-          return false;
-        }
-        if (dateFilter === "ontem" && txDateIso !== yesterdayIso) {
-          return false;
-        }
-        if (
-          dateFilter === "7dias" &&
-          (txDateIso < sevenDaysAgoIso || txDateIso > todayIso)
-        ) {
-          return false;
-        }
-        if (
-          dateFilter === "mes" &&
-          (txDateIso < monthStartIso || txDateIso > todayIso)
-        ) {
-          return false;
-        }
-        if (dateFilter === "custom") {
-          const start =
-            customStartDate && customEndDate && customStartDate > customEndDate
-              ? customEndDate
-              : customStartDate;
-          const end =
-            customStartDate && customEndDate && customStartDate > customEndDate
-              ? customStartDate
-              : customEndDate;
-
-          if (start && txDateIso < start) return false;
-          if (end && txDateIso > end) return false;
-        }
+      if (!matchesSaoPauloDateBounds(tx.created_at, dateBounds)) {
+        return false;
       }
 
       return true;
@@ -318,14 +273,7 @@ export function TransactionsTable({
             }
             setVisibleCount(PAGE_SIZE);
           }}
-          options={[
-            { value: "todas", label: "Todas as datas" },
-            { value: "hoje", label: "Hoje" },
-            { value: "ontem", label: "Ontem" },
-            { value: "7dias", label: "Últimos 7 dias" },
-            { value: "mes", label: "Este mês" },
-            { value: "custom", label: "Data / Período..." },
-          ]}
+          options={DATE_FILTER_OPTIONS}
         />
       </div>
 
