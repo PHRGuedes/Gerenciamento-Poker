@@ -1,12 +1,20 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { BookOpen, History, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import {
+  BookOpen,
+  CalendarDays,
+  History,
+  Pencil,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { deleteTransactionAction } from "@/actions/transactions";
 import { EditTransactionModal } from "@/components/transactions/EditTransactionModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -35,6 +43,25 @@ const WITHDRAWAL_META = {
 
 const PAGE_SIZE = 50;
 
+const SAO_PAULO_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function toSaoPauloDateIso(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return SAO_PAULO_DATE_FORMATTER.format(date);
+}
+
+function shiftIsoDays(isoDate, deltaDays) {
+  const date = new Date(`${isoDate}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + deltaDays);
+  return date.toISOString().slice(0, 10);
+}
+
 export function TransactionsTable({
   transactions,
   players,
@@ -46,6 +73,9 @@ export function TransactionsTable({
   const [typeFilter, setTypeFilter] = useState("todos");
   const [paymentFilter, setPaymentFilter] = useState("todos");
   const [withdrawalFilter, setWithdrawalFilter] = useState("todos");
+  const [dateFilter, setDateFilter] = useState("todas");
+  const [customStartDate, setCustomStartDate] = useState("");
+  const [customEndDate, setCustomEndDate] = useState("");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const [editingTx, setEditingTx] = useState(null);
@@ -59,9 +89,15 @@ export function TransactionsTable({
     playerFilter !== "todos" ||
     typeFilter !== "todos" ||
     paymentFilter !== "todos" ||
-    withdrawalFilter !== "todos";
+    withdrawalFilter !== "todos" ||
+    dateFilter !== "todas";
 
   const filteredTransactions = useMemo(() => {
+    const todayIso = toSaoPauloDateIso(new Date());
+    const yesterdayIso = shiftIsoDays(todayIso, -1);
+    const sevenDaysAgoIso = shiftIsoDays(todayIso, -6);
+    const monthStartIso = `${todayIso.slice(0, 7)}-01`;
+
     return transactions.filter((tx) => {
       if (playerFilter !== "todos" && tx.player_id !== playerFilter) {
         return false;
@@ -75,9 +111,56 @@ export function TransactionsTable({
       if (withdrawalFilter !== "todos" && tx.status_saque !== withdrawalFilter) {
         return false;
       }
+
+      if (dateFilter !== "todas") {
+        const txDateIso = toSaoPauloDateIso(tx.created_at);
+        if (!txDateIso) return false;
+
+        if (dateFilter === "hoje" && txDateIso !== todayIso) {
+          return false;
+        }
+        if (dateFilter === "ontem" && txDateIso !== yesterdayIso) {
+          return false;
+        }
+        if (
+          dateFilter === "7dias" &&
+          (txDateIso < sevenDaysAgoIso || txDateIso > todayIso)
+        ) {
+          return false;
+        }
+        if (
+          dateFilter === "mes" &&
+          (txDateIso < monthStartIso || txDateIso > todayIso)
+        ) {
+          return false;
+        }
+        if (dateFilter === "custom") {
+          const start =
+            customStartDate && customEndDate && customStartDate > customEndDate
+              ? customEndDate
+              : customStartDate;
+          const end =
+            customStartDate && customEndDate && customStartDate > customEndDate
+              ? customStartDate
+              : customEndDate;
+
+          if (start && txDateIso < start) return false;
+          if (end && txDateIso > end) return false;
+        }
+      }
+
       return true;
     });
-  }, [transactions, playerFilter, typeFilter, paymentFilter, withdrawalFilter]);
+  }, [
+    transactions,
+    playerFilter,
+    typeFilter,
+    paymentFilter,
+    withdrawalFilter,
+    dateFilter,
+    customStartDate,
+    customEndDate,
+  ]);
 
   const visibleTransactions = useMemo(
     () => filteredTransactions.slice(0, visibleCount),
@@ -97,6 +180,9 @@ export function TransactionsTable({
     setTypeFilter("todos");
     setPaymentFilter("todos");
     setWithdrawalFilter("todos");
+    setDateFilter("todas");
+    setCustomStartDate("");
+    setCustomEndDate("");
     setVisibleCount(PAGE_SIZE);
   }
 
@@ -160,7 +246,7 @@ export function TransactionsTable({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Select
           aria-label="Filtrar histórico por jogador"
           options={playerOptions}
@@ -218,7 +304,68 @@ export function TransactionsTable({
             { value: "nao_aplicavel", label: "Não aplicável" },
           ]}
         />
+
+        <Select
+          aria-label="Filtrar histórico por data"
+          value={dateFilter}
+          onChange={(event) => {
+            const next = event.target.value;
+            setDateFilter(next);
+            if (next === "custom" && !customStartDate && !customEndDate) {
+              const today = toSaoPauloDateIso(new Date());
+              setCustomStartDate(today);
+              setCustomEndDate(today);
+            }
+            setVisibleCount(PAGE_SIZE);
+          }}
+          options={[
+            { value: "todas", label: "Todas as datas" },
+            { value: "hoje", label: "Hoje" },
+            { value: "ontem", label: "Ontem" },
+            { value: "7dias", label: "Últimos 7 dias" },
+            { value: "mes", label: "Este mês" },
+            { value: "custom", label: "Data / Período..." },
+          ]}
+        />
       </div>
+
+      {dateFilter === "custom" && (
+        <div className="flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 sm:flex-row sm:items-end">
+          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300 sm:pb-3">
+            <CalendarDays
+              className="h-4 w-4 text-emerald-400"
+              aria-hidden="true"
+            />
+            <span>Período:</span>
+          </div>
+
+          <Input
+            label="De"
+            type="date"
+            aria-label="Data inicial"
+            inputClassName="[color-scheme:dark]"
+            value={customStartDate}
+            onChange={(event) => {
+              setCustomStartDate(event.target.value);
+              setVisibleCount(PAGE_SIZE);
+            }}
+            className="sm:max-w-[180px]"
+          />
+
+          <Input
+            label="Até"
+            type="date"
+            aria-label="Data final"
+            inputClassName="[color-scheme:dark]"
+            value={customEndDate}
+            onChange={(event) => {
+              setCustomEndDate(event.target.value);
+              setVisibleCount(PAGE_SIZE);
+            }}
+            className="sm:max-w-[180px]"
+          />
+        </div>
+      )}
 
       {filteredTransactions.length === 0 ? (
         <EmptyState

@@ -31,7 +31,7 @@ export default async function MovimentacoesPage() {
       .select(TX_SELECT)
       .eq("club_id", clubId)
       .order("created_at", { ascending: false })
-      .limit(300),
+      .limit(1000),
     supabase
       .from("transactions")
       .select(TX_SELECT)
