@@ -224,7 +224,7 @@ export async function getDashboardMetrics(supabase, club) {
 
   const clubId = club.id;
   const txSelect =
-    "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_ou_abatido, valor_recebido_pix, observacoes, created_by, paid_by, paid_at, pagamento_confirmado_at, created_at";
+    "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_ou_abatido, valor_recebido_pix, abater_fiado, observacoes, created_by, paid_by, paid_at, pagamento_confirmado_at, created_at";
 
   const [
     summaryResult,

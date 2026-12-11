@@ -40,6 +40,9 @@ export function EditTransactionModal({
   const [gerarSaquePix, setGerarSaquePix] = useState(
     transaction?.gerar_saque_pix ?? true
   );
+  const [abaterFiado, setAbaterFiado] = useState(
+    transaction?.abater_fiado ?? true
+  );
   const [observacoes, setObservacoes] = useState(
     transaction?.observacoes ?? ""
   );
@@ -70,6 +73,7 @@ export function EditTransactionModal({
         valor,
         valor_pago: tipo === "buyin_fiado" ? valorPago || 0 : 0,
         gerar_saque_pix: tipo === "cashout" ? gerarSaquePix : true,
+        abater_fiado: tipo === "cashout" ? abaterFiado : true,
         observacoes,
       });
 
@@ -191,19 +195,35 @@ export function EditTransactionModal({
         </div>
 
         {tipo === "cashout" && (
-          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-3 text-xs font-medium text-zinc-200">
-            <input
-              type="checkbox"
-              checked={gerarSaquePix}
-              onChange={(event) => setGerarSaquePix(event.target.checked)}
-              disabled={submitting}
-              className="h-4 w-4 rounded border-zinc-700 accent-emerald-500"
-            />
-            <span>
-              Gerar Saque Pix com a sobra (desmarque para apenas remover fichas
-              e manter como crédito)
-            </span>
-          </label>
+          <div className="space-y-2.5">
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-3 text-xs font-medium text-zinc-200">
+              <input
+                type="checkbox"
+                checked={gerarSaquePix}
+                onChange={(event) => setGerarSaquePix(event.target.checked)}
+                disabled={submitting}
+                className="h-4 w-4 rounded border-zinc-700 accent-emerald-500"
+              />
+              <span>
+                Gerar Saque Pix com a sobra (desmarque para apenas remover fichas
+                e manter como crédito)
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-3 text-xs font-medium text-zinc-200">
+              <input
+                type="checkbox"
+                checked={abaterFiado}
+                onChange={(event) => setAbaterFiado(event.target.checked)}
+                disabled={submitting}
+                className="h-4 w-4 rounded border-zinc-700 accent-emerald-500"
+              />
+              <span>
+                Abater dívida de fiado automaticamente (desmarque para manter o
+                fiado do jogador em aberto)
+              </span>
+            </label>
+          </div>
         )}
 
         <Textarea

@@ -71,6 +71,7 @@ export function NewTransactionModal({
   const [paymentMode, setPaymentMode] = useState("pago"); // 'pago' | 'parcial' | 'fiado'
   const [valorPagoParcial, setValorPagoParcial] = useState("");
   const [gerarSaquePix, setGerarSaquePix] = useState(true);
+  const [abaterFiado, setAbaterFiado] = useState(true);
   const [observacoes, setObservacoes] = useState("");
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -108,12 +109,12 @@ export function NewTransactionModal({
 
   const cashoutPreview = useMemo(() => {
     const bruto = Math.max(0, numericValor);
-    const desconto = Math.min(bruto, dividaAtual);
+    const desconto = abaterFiado ? Math.min(bruto, dividaAtual) : 0;
     const sobra = Math.max(0, Math.round((bruto - desconto) * 100) / 100);
     const pixLiquido = gerarSaquePix ? sobra : 0;
     const creditoMantido = gerarSaquePix ? 0 : sobra;
     return { bruto, desconto, pixLiquido, creditoMantido };
-  }, [numericValor, dividaAtual, gerarSaquePix]);
+  }, [numericValor, dividaAtual, gerarSaquePix, abaterFiado]);
 
   function handleTabSwitch(tabKey) {
     setActiveTab(tabKey);
@@ -165,6 +166,7 @@ export function NewTransactionModal({
           tipo: activeTab,
           valor: numericValor,
           gerar_saque_pix: activeTab === "cashout" ? gerarSaquePix : true,
+          abater_fiado: activeTab === "cashout" ? abaterFiado : true,
           observacoes,
         });
       }
@@ -197,6 +199,10 @@ export function NewTransactionModal({
             cashoutPreview.creditoMantido > 0
               ? `Fichas removidas! Dívida abatida e ${formatCurrency(cashoutPreview.creditoMantido)} mantido como crédito para ${selectedPlayer?.nick}.`
               : `Fichas de ${formatCurrency(numericValor)} removidas e abatidas do fiado.`
+          );
+        } else if (!abaterFiado && dividaAtual > 0) {
+          toast.success(
+            `Saque de ${formatCurrency(cashoutPreview.pixLiquido)} registrado! O fiado de ${formatCurrency(dividaAtual)} foi mantido em aberto.`
           );
         } else {
           toast.success(
@@ -542,6 +548,30 @@ export function NewTransactionModal({
                     )}
                   </div>
 
+                  {dividaAtual > 0 && (
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-3 text-xs text-zinc-200 transition hover:border-zinc-700">
+                      <input
+                        type="checkbox"
+                        checked={abaterFiado}
+                        onChange={(event) =>
+                          setAbaterFiado(event.target.checked)
+                        }
+                        disabled={submitting}
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-700 accent-emerald-500"
+                      />
+                      <span>
+                        <strong className="block text-zinc-100">
+                          Abater dívida de fiado automaticamente (
+                          {formatCurrency(dividaAtual)})
+                        </strong>
+                        <span className="mt-0.5 block text-[11px] text-zinc-400">
+                          Desmarque se o jogador deixou fichas em jogo e quer
+                          sacar sem quitar o fiado agora.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+
                   {playerPendingEntries.length > 0 && (
                     <div className="max-h-36 divide-y divide-zinc-800/80 overflow-y-auto rounded-xl border border-rose-500/30 bg-rose-500/5">
                       {playerPendingEntries.map((entry) => {
@@ -688,18 +718,24 @@ export function NewTransactionModal({
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-zinc-400">
-                    Desconto de entradas não pagas:
+                    {abaterFiado
+                      ? "Desconto de entradas não pagas:"
+                      : "Fiado mantido em aberto:"}
                   </span>
                   <span
                     className={`money font-semibold ${
                       cashoutPreview.desconto > 0
                         ? "text-rose-400"
-                        : "text-zinc-400"
+                        : !abaterFiado && dividaAtual > 0
+                          ? "text-amber-300"
+                          : "text-zinc-400"
                     }`}
                   >
                     {cashoutPreview.desconto > 0
                       ? `- ${formatCurrency(cashoutPreview.desconto)}`
-                      : formatCurrency(0)}
+                      : !abaterFiado && dividaAtual > 0
+                        ? formatCurrency(dividaAtual)
+                        : formatCurrency(0)}
                   </span>
                 </div>
 

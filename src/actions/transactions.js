@@ -117,6 +117,7 @@ export async function sendChipsAction({
     p_forcar_limite: Boolean(forcar_limite),
     p_valor_pago: isFullyPaid ? 0 : parsedPaid,
     p_gerar_saque_pix: true,
+    p_abater_fiado: true,
   });
 
   if (error) {
@@ -141,6 +142,7 @@ export async function registerCashoutOrPaymentAction({
   tipo,
   valor,
   gerar_saque_pix = true,
+  abater_fiado = true,
   observacoes = "",
 }) {
   const { clubId, features, supabase } = await requireManager();
@@ -196,6 +198,7 @@ export async function registerCashoutOrPaymentAction({
     p_forcar_limite: false,
     p_valor_pago: 0,
     p_gerar_saque_pix: tipo === "cashout" ? Boolean(gerar_saque_pix) : true,
+    p_abater_fiado: tipo === "cashout" ? Boolean(abater_fiado) : true,
   });
 
   if (error) {
@@ -287,6 +290,7 @@ export async function editTransactionAction({
   valor,
   valor_pago = 0,
   gerar_saque_pix = true,
+  abater_fiado = true,
   observacoes = "",
 }) {
   const { supabase } = await requireManager();
@@ -333,6 +337,7 @@ export async function editTransactionAction({
     p_valor_pago: tipo === "buyin_fiado" ? parsedPaid : 0,
     p_gerar_saque_pix: tipo === "cashout" ? Boolean(gerar_saque_pix) : true,
     p_observacoes: String(observacoes ?? "").trim() || null,
+    p_abater_fiado: tipo === "cashout" ? Boolean(abater_fiado) : true,
   });
 
   if (error) {
