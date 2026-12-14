@@ -82,7 +82,7 @@ export function ExpenseFormModal({ isOpen, onClose, defaultDate, onSuccess }) {
       isOpen={isOpen}
       onClose={submitting ? undefined : onClose}
       title="Nova Despesa / Taxa"
-      description="Registre custos operacionais do clube que descontam apenas do Caixa Nosso (Rake)."
+      description="Registre custos operacionais do clube que descontam apenas do Caixa Clube (Rake)."
       size="md"
       footer={
         <>
@@ -186,7 +186,7 @@ export function ExpenseFormModal({ isOpen, onClose, defaultDate, onSuccess }) {
             </strong>
             <span className="mt-0.5 block text-[11px] text-zinc-400">
               Deixe desmarcado se ainda vai pagar depois: ela desconta apenas do
-              Caixa Nosso (Rake), sem reduzir o saldo atual em conta.
+              Caixa Clube (Rake), sem reduzir o saldo atual em conta.
             </span>
           </span>
         </label>

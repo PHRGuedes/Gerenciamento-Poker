@@ -395,7 +395,7 @@ export function FinanceClient({
         <Card>
           <CardContent className="p-5">
             <p className="text-xs font-medium text-zinc-400">
-              Caixa Nosso (Rake)
+              Caixa Clube (Rake)
             </p>
             <p
               className={`money mt-1.5 text-2xl font-bold ${
@@ -419,7 +419,7 @@ export function FinanceClient({
               {formatCurrency(totalRetirado)}
             </p>
             <p className="mt-1 text-[11px] text-zinc-400">
-              Caixa Nosso pós-retiradas:{" "}
+              Caixa Clube pós-retiradas:{" "}
               <span
                 className={`money font-semibold ${
                   lucroRetido >= 0 ? "text-emerald-400" : "text-rose-400"

@@ -329,7 +329,7 @@ export function DashboardClient({
         <Card>
           <CardContent className="p-5">
             <p className="text-xs font-medium text-zinc-400">
-              Caixa Nosso (Rake)
+              Caixa Clube (Rake)
             </p>
             <p
               className={`money mt-1.5 text-2xl font-bold ${
