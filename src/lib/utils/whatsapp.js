@@ -194,7 +194,7 @@ export function buildDailyClosingMessage({ metrics, clubSettings = null }) {
     `*Posição Geral Agora:*`,
     `• Caixa Total (Pix): *${formatCurrency(metrics?.caixaTotalPix ?? metrics?.caixaRealPix ?? 0)}*`,
     `• Caixa Jogadores: ${formatCurrency(metrics?.caixaJogadores ?? 0)}`,
-    `• Caixa Clube (Rake): *${formatCurrency(metrics?.caixaNossoLiquido ?? metrics?.lucroDisponivelPosRetiradas ?? 0)}*`,
+    `• Caixa Clube (Rake): *${formatCurrency(metrics?.caixaNossoEmConta ?? metrics?.caixaNossoLiquido ?? 0)}*${Number(metrics?.despesasPendentes ?? 0) > 0 ? ` (A pagar: ${formatCurrency(metrics.despesasPendentes)})` : ""}`,
     `• Fiado a receber: ${formatCurrency(metrics?.totalAReceberFiado ?? 0)} (${metrics?.debtorsCount ?? 0} jogador(es))`,
     `• Saques pendentes: ${formatCurrency(metrics?.saquesPendentes ?? 0)} (${metrics?.pendingWithdrawalsCount ?? 0})`,
     `• Lastro calculado: *${formatCurrency(metrics?.lastroCalculado ?? 0)}*`,

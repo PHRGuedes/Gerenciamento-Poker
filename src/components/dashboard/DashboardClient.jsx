@@ -299,9 +299,7 @@ export function DashboardClient({
               {formatCurrency(metrics.caixaTotalPix)}
             </p>
             <p className="mt-1 text-[11px] text-zinc-500">
-              {metrics.despesasPendentes > 0
-                ? `Saldo real no banco • A pagar: ${formatCurrency(metrics.despesasPendentes)}`
-                : "Saldo real em conta (Jogadores + Rake)"}
+              Saldo real em conta (Jogadores + Rake)
             </p>
           </CardContent>
         </Card>
@@ -333,21 +331,17 @@ export function DashboardClient({
             </p>
             <p
               className={`money mt-1.5 text-2xl font-bold ${
-                metrics.caixaNossoLiquido >= 0
+                metrics.caixaNossoEmConta >= 0
                   ? "text-emerald-400"
                   : "text-rose-400"
               }`}
             >
-              {formatCurrency(metrics.caixaNossoLiquido)}
+              {formatCurrency(metrics.caixaNossoEmConta)}
             </p>
             <p className="mt-1 text-[11px] text-zinc-400">
               {metrics.despesasPendentes > 0 ? (
                 <>
-                  No banco:{" "}
-                  <span className="money font-semibold text-zinc-200">
-                    {formatCurrency(metrics.caixaNossoEmConta)}
-                  </span>{" "}
-                  • A pagar:{" "}
+                  A pagar:{" "}
                   <span className="money font-semibold text-amber-400">
                     {formatCurrency(metrics.despesasPendentes)}
                   </span>
