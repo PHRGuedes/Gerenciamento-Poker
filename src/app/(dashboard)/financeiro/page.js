@@ -85,7 +85,7 @@ export default async function FinanceiroPage({ searchParams }) {
   let expensesQuery = supabase
     .from("expenses")
     .select(
-      "id, descricao, categoria, valor, data_despesa, observacoes, created_by, created_at"
+      "id, descricao, categoria, valor, data_despesa, paga, observacoes, created_by, created_at"
     )
     .eq("club_id", clubId)
     .order("data_despesa", { ascending: false })

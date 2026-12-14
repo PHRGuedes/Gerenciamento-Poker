@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Calendar,
+  CheckCircle2,
+  Clock,
   HandCoins,
   Info,
   Plus,
@@ -15,6 +17,7 @@ import {
 import {
   deleteExpenseAction,
   deleteWithdrawalAction,
+  toggleExpensePaidAction,
 } from "@/actions/finance";
 import { ExpenseFormModal } from "@/components/finance/ExpenseFormModal";
 import { WithdrawalFormModal } from "@/components/finance/WithdrawalFormModal";
@@ -66,9 +69,20 @@ export function FinanceClient({
 
   const [deletingItem, setDeletingItem] = useState(null); // { type: 'expense' | 'withdrawal', item }
   const [deletingBusy, setDeletingBusy] = useState(false);
+  const [togglingExpenseId, setTogglingExpenseId] = useState(null);
 
   const totalDespesas = useMemo(
     () => expenses.reduce((sum, item) => sum + Number(item.valor ?? 0), 0),
+    [expenses]
+  );
+
+  const despesasPendentes = useMemo(
+    () =>
+      expenses.reduce(
+        (sum, item) =>
+          item.paga === false ? sum + Number(item.valor ?? 0) : sum,
+        0
+      ),
     [expenses]
   );
 
@@ -193,6 +207,29 @@ export function FinanceClient({
     }
   }
 
+  async function handleToggleExpensePaid(expense) {
+    const nextPaid = expense.paga === false;
+    setTogglingExpenseId(expense.id);
+    try {
+      const result = await toggleExpensePaidAction(expense.id, nextPaid);
+      if (!result?.ok) {
+        toast.error(
+          result?.error || "Não foi possível atualizar o status da despesa."
+        );
+        return;
+      }
+
+      toast.success(
+        nextPaid
+          ? `Despesa "${expense.descricao}" marcada como PAGA (saiu do caixa).`
+          : `Despesa "${expense.descricao}" marcada como A PAGAR.`
+      );
+      router.refresh();
+    } finally {
+      setTogglingExpenseId(null);
+    }
+  }
+
   return (
     <div className="space-y-8">
       {/* Cabeçalho e Filtros de Período */}
@@ -247,7 +284,30 @@ export function FinanceClient({
 
             {PERIOD_TABS.map((tab) => {
               const active = period === tab.key;
-              return (
+              async function handleToggleExpensePaid(expense) {
+    const nextPaid = expense.paga === false;
+    setTogglingExpenseId(expense.id);
+    try {
+      const result = await toggleExpensePaidAction(expense.id, nextPaid);
+      if (!result?.ok) {
+        toast.error(
+          result?.error || "Não foi possível atualizar o status da despesa."
+        );
+        return;
+      }
+
+      toast.success(
+        nextPaid
+          ? `Despesa "${expense.descricao}" marcada como PAGA (saiu do caixa).`
+          : `Despesa "${expense.descricao}" marcada como A PAGAR.`
+      );
+      router.refresh();
+    } finally {
+      setTogglingExpenseId(null);
+    }
+  }
+
+  return (
                 <button
                   key={tab.key}
                   type="button"
@@ -325,14 +385,18 @@ export function FinanceClient({
               {formatCurrency(totalDespesas)}
             </p>
             <p className="mt-1 text-[11px] text-zinc-500">
-              Diamantes, liga e custos operacionais
+              {despesasPendentes > 0
+                ? `A pagar: ${formatCurrency(despesasPendentes)} • Desconta só do Rake`
+                : "Diamantes, liga e custos (desconta do Rake)"}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardContent className="p-5">
-            <p className="text-xs font-medium text-zinc-400">Lucro Líquido</p>
+            <p className="text-xs font-medium text-zinc-400">
+              Caixa Nosso (Rake)
+            </p>
             <p
               className={`money mt-1.5 text-2xl font-bold ${
                 lucroLiquido >= 0 ? "text-emerald-400" : "text-rose-400"
@@ -355,7 +419,7 @@ export function FinanceClient({
               {formatCurrency(totalRetirado)}
             </p>
             <p className="mt-1 text-[11px] text-zinc-400">
-              Lucro retido no clube:{" "}
+              Caixa Nosso pós-retiradas:{" "}
               <span
                 className={`money font-semibold ${
                   lucroRetido >= 0 ? "text-emerald-400" : "text-rose-400"
@@ -413,7 +477,30 @@ export function FinanceClient({
                   EXPENSE_CATEGORIES[expense.categoria] ??
                   EXPENSE_CATEGORIES.outros;
 
-                return (
+                async function handleToggleExpensePaid(expense) {
+    const nextPaid = expense.paga === false;
+    setTogglingExpenseId(expense.id);
+    try {
+      const result = await toggleExpensePaidAction(expense.id, nextPaid);
+      if (!result?.ok) {
+        toast.error(
+          result?.error || "Não foi possível atualizar o status da despesa."
+        );
+        return;
+      }
+
+      toast.success(
+        nextPaid
+          ? `Despesa "${expense.descricao}" marcada como PAGA (saiu do caixa).`
+          : `Despesa "${expense.descricao}" marcada como A PAGAR.`
+      );
+      router.refresh();
+    } finally {
+      setTogglingExpenseId(null);
+    }
+  }
+
+  return (
                   <article
                     key={expense.id}
                     className="space-y-2.5 rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
@@ -427,7 +514,14 @@ export function FinanceClient({
                           {formatDate(expense.data_despesa)}
                         </p>
                       </div>
-                      <Badge variant={cat.variant}>{cat.label}</Badge>
+                      <div className="flex flex-col items-end gap-1">
+                        <Badge variant={cat.variant}>{cat.label}</Badge>
+                        <Badge
+                          variant={expense.paga === false ? "amber" : "success"}
+                        >
+                          {expense.paga === false ? "A pagar" : "Paga"}
+                        </Badge>
+                      </div>
                     </div>
 
                     {expense.observacoes && (
@@ -436,21 +530,47 @@ export function FinanceClient({
                       </p>
                     )}
 
-                    <div className="flex items-center justify-between border-t border-zinc-800 pt-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-2.5">
                       <span className="money text-base font-bold text-rose-400">
                         - {formatCurrency(expense.valor)}
                       </span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          setDeletingItem({ type: "expense", item: expense })
-                        }
-                        className="text-rose-400 hover:bg-rose-500/10"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        <span>Excluir</span>
-                      </Button>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={togglingExpenseId === expense.id}
+                          onClick={() => handleToggleExpensePaid(expense)}
+                        >
+                          {expense.paga === false ? (
+                            <>
+                              <CheckCircle2
+                                className="h-3.5 w-3.5 text-emerald-400"
+                                aria-hidden="true"
+                              />
+                              <span>Marcar Paga</span>
+                            </>
+                          ) : (
+                            <>
+                              <Clock
+                                className="h-3.5 w-3.5 text-amber-400"
+                                aria-hidden="true"
+                              />
+                              <span>Reabrir</span>
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            setDeletingItem({ type: "expense", item: expense })
+                          }
+                          className="text-rose-400 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          <span>Excluir</span>
+                        </Button>
+                      </div>
                     </div>
                   </article>
                 );
@@ -465,6 +585,7 @@ export function FinanceClient({
                     <tr className="border-b border-zinc-800 bg-zinc-950/60 text-xs font-semibold uppercase tracking-wider text-zinc-400">
                       <th className="px-4 py-3.5">Data</th>
                       <th className="px-4 py-3.5">Categoria</th>
+                      <th className="px-4 py-3.5">Status</th>
                       <th className="px-4 py-3.5">Descrição</th>
                       <th className="px-4 py-3.5 text-right">Valor</th>
                       <th className="px-4 py-3.5">Gestor</th>
@@ -477,7 +598,30 @@ export function FinanceClient({
                         EXPENSE_CATEGORIES[expense.categoria] ??
                         EXPENSE_CATEGORIES.outros;
 
-                      return (
+                      async function handleToggleExpensePaid(expense) {
+    const nextPaid = expense.paga === false;
+    setTogglingExpenseId(expense.id);
+    try {
+      const result = await toggleExpensePaidAction(expense.id, nextPaid);
+      if (!result?.ok) {
+        toast.error(
+          result?.error || "Não foi possível atualizar o status da despesa."
+        );
+        return;
+      }
+
+      toast.success(
+        nextPaid
+          ? `Despesa "${expense.descricao}" marcada como PAGA (saiu do caixa).`
+          : `Despesa "${expense.descricao}" marcada como A PAGAR.`
+      );
+      router.refresh();
+    } finally {
+      setTogglingExpenseId(null);
+    }
+  }
+
+  return (
                         <tr
                           key={expense.id}
                           className="transition hover:bg-zinc-800/35"
@@ -487,6 +631,15 @@ export function FinanceClient({
                           </td>
                           <td className="px-4 py-3">
                             <Badge variant={cat.variant}>{cat.label}</Badge>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <Badge
+                              variant={
+                                expense.paga === false ? "amber" : "success"
+                              }
+                            >
+                              {expense.paga === false ? "A pagar" : "Paga"}
+                            </Badge>
                           </td>
                           <td className="px-4 py-3">
                             <p className="font-medium text-zinc-100">
@@ -505,20 +658,46 @@ export function FinanceClient({
                             {expense.createdByName || "—"}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                setDeletingItem({
-                                  type: "expense",
-                                  item: expense,
-                                })
-                              }
-                              aria-label={`Excluir despesa ${expense.descricao}`}
-                              className="text-rose-400 hover:bg-rose-500/10"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </Button>
+                            <div className="inline-flex items-center gap-1.5">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                loading={togglingExpenseId === expense.id}
+                                onClick={() => handleToggleExpensePaid(expense)}
+                              >
+                                {expense.paga === false ? (
+                                  <>
+                                    <CheckCircle2
+                                      className="h-3.5 w-3.5 text-emerald-400"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Pagar</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Clock
+                                      className="h-3.5 w-3.5 text-amber-400"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Reabrir</span>
+                                  </>
+                                )}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  setDeletingItem({
+                                    type: "expense",
+                                    item: expense,
+                                  })
+                                }
+                                aria-label={`Excluir despesa ${expense.descricao}`}
+                                className="text-rose-400 hover:bg-rose-500/10"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       );

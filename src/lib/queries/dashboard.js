@@ -329,11 +329,26 @@ export async function getDashboardMetrics(supabase, club) {
   const saquesPendentes = round2(summary.saques_pendentes ?? 0);
   const rakeAcumulado = round2(summary.rake_acumulado ?? 0);
   const totalDespesas = round2(summary.total_despesas ?? 0);
+  const despesasPagas = round2(summary.despesas_pagas ?? totalDespesas);
+  const despesasPendentes = round2(summary.despesas_pendentes ?? 0);
   const totalRetiradas = round2(summary.total_retiradas ?? 0);
 
-  const caixaRealPix = round2(
-    entradasPix - saquesPagos - totalDespesas - totalRetiradas
+  // Saldo real no banco agora (despesas ainda não pagas não saíram da conta Pix)
+  const caixaTotalPix = round2(
+    entradasPix - saquesPagos - despesasPagas - totalRetiradas
   );
+
+  // Caixa Nosso (Rake): quanto do banco/resultado pertence ao clube (despesas descontam só do Rake)
+  const caixaNossoEmConta = round2(
+    rakeAcumulado - despesasPagas - totalRetiradas
+  );
+  const caixaNossoLiquido = round2(
+    rakeAcumulado - totalDespesas - totalRetiradas
+  );
+
+  // Caixa Jogadores: (Entradas - Saques) - Rake acumulado (despesas/retiradas não afetam)
+  const caixaJogadores = round2(caixaTotalPix - caixaNossoEmConta);
+  const caixaRealPix = caixaTotalPix;
 
   const debtors = players
     .filter((p) => Number(p.saldo_atual ?? 0) < 0)
@@ -344,16 +359,14 @@ export async function getDashboardMetrics(supabase, club) {
   );
 
   const lucroLiquidoAcumulado = round2(rakeAcumulado - totalDespesas);
-  const lucroDisponivelPosRetiradas = round2(
-    lucroLiquidoAcumulado - totalRetiradas
-  );
+  const lucroDisponivelPosRetiradas = caixaNossoLiquido;
 
   const lastroCalculado = round2(
-    caixaRealPix + totalAReceberFiado - saquesPendentes
+    caixaTotalPix + totalAReceberFiado - saquesPendentes
   );
-  const alertaLiquidez = caixaRealPix < saquesPendentes;
+  const alertaLiquidez = caixaTotalPix < saquesPendentes;
   const deficitLiquidez = alertaLiquidez
-    ? round2(saquesPendentes - caixaRealPix)
+    ? round2(saquesPendentes - caixaTotalPix)
     : 0;
 
   const openTables = (openTablesResult.data ?? []).map((t) => ({
@@ -367,13 +380,19 @@ export async function getDashboardMetrics(supabase, club) {
   return {
     ok: true,
     metrics: {
+      caixaTotalPix,
       caixaRealPix,
+      caixaJogadores,
+      caixaNossoEmConta,
+      caixaNossoLiquido,
       totalAReceberFiado,
       saquesPendentes,
       lucroLiquidoAcumulado,
       lucroDisponivelPosRetiradas,
       rakeAcumulado,
       totalDespesas,
+      despesasPagas,
+      despesasPendentes,
       totalRetiradas,
       lastroCalculado,
       alertaLiquidez,

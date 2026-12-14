@@ -25,6 +25,7 @@ export function ExpenseFormModal({ isOpen, onClose, defaultDate, onSuccess }) {
     categoria: "diamantes_suprema",
     valor: "",
     data_despesa: defaultDate,
+    paga: false,
     observacoes: "",
   });
 
@@ -81,7 +82,7 @@ export function ExpenseFormModal({ isOpen, onClose, defaultDate, onSuccess }) {
       isOpen={isOpen}
       onClose={submitting ? undefined : onClose}
       title="Nova Despesa / Taxa"
-      description="Registre custos operacionais do Clube do Ph que abatem o lucro líquido."
+      description="Registre custos operacionais do clube que descontam apenas do Caixa Nosso (Rake)."
       size="md"
       footer={
         <>
@@ -170,6 +171,25 @@ export function ExpenseFormModal({ isOpen, onClose, defaultDate, onSuccess }) {
             disabled={submitting}
           />
         </div>
+
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-3 text-xs text-zinc-200 transition hover:border-zinc-700">
+          <input
+            type="checkbox"
+            checked={Boolean(formData.paga)}
+            onChange={(event) => handleChange("paga", event.target.checked)}
+            disabled={submitting}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-700 accent-emerald-500"
+          />
+          <span>
+            <strong className="block text-zinc-100">
+              Esta despesa já foi paga (já saiu do banco)
+            </strong>
+            <span className="mt-0.5 block text-[11px] text-zinc-400">
+              Deixe desmarcado se ainda vai pagar depois: ela desconta apenas do
+              Caixa Nosso (Rake), sem reduzir o saldo atual em conta.
+            </span>
+          </span>
+        </label>
 
         <Textarea
           label="Observações (opcional)"

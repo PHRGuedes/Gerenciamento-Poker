@@ -192,11 +192,12 @@ export function buildDailyClosingMessage({ metrics, clubSettings = null }) {
     `• Rake gerado hoje: *${formatCurrency(daily.rakeDia ?? 0)}*`,
     "",
     `*Posição Geral Agora:*`,
-    `• Caixa Real (Pix): *${formatCurrency(metrics?.caixaRealPix ?? 0)}*`,
+    `• Caixa Total (Pix): *${formatCurrency(metrics?.caixaTotalPix ?? metrics?.caixaRealPix ?? 0)}*`,
+    `• Caixa Jogadores: ${formatCurrency(metrics?.caixaJogadores ?? 0)}`,
+    `• Caixa Nosso (Rake): *${formatCurrency(metrics?.caixaNossoLiquido ?? metrics?.lucroDisponivelPosRetiradas ?? 0)}*`,
     `• Fiado a receber: ${formatCurrency(metrics?.totalAReceberFiado ?? 0)} (${metrics?.debtorsCount ?? 0} jogador(es))`,
     `• Saques pendentes: ${formatCurrency(metrics?.saquesPendentes ?? 0)} (${metrics?.pendingWithdrawalsCount ?? 0})`,
     `• Lastro calculado: *${formatCurrency(metrics?.lastroCalculado ?? 0)}*`,
-    `• Lucro líquido acumulado: ${formatCurrency(metrics?.lucroLiquidoAcumulado ?? 0)}`,
   ];
 
   return lines.join("\n");

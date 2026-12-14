@@ -44,6 +44,7 @@ export async function createExpenseAction(data) {
   const categoria = String(data?.categoria ?? "").trim();
   const dataDespesa = String(data?.data_despesa ?? "").trim();
   const observacoes = String(data?.observacoes ?? "").trim();
+  const paga = data?.paga === undefined ? false : Boolean(data.paga);
   const valor = parsePositiveAmount(data?.valor);
 
   if (!descricao) {
@@ -78,6 +79,7 @@ export async function createExpenseAction(data) {
       categoria,
       valor,
       data_despesa: dataDespesa,
+      paga,
       observacoes: observacoes || null,
       created_by: user.id,
     })
@@ -97,6 +99,40 @@ export async function createExpenseAction(data) {
   return {
     ok: true,
     data: created,
+  };
+}
+
+export async function toggleExpensePaidAction(id, paga) {
+  const { clubId, supabase } = await requireManager();
+
+  if (!id || typeof paga !== "boolean") {
+    return {
+      ok: false,
+      error: "Parâmetros inválidos para atualizar o status da despesa.",
+    };
+  }
+
+  const { data: updated, error } = await supabase
+    .from("expenses")
+    .update({ paga })
+    .eq("id", id)
+    .eq("club_id", clubId)
+    .select("*")
+    .single();
+
+  if (error) {
+    return {
+      ok: false,
+      error: "Não foi possível atualizar o status de pagamento da despesa.",
+    };
+  }
+
+  revalidatePath("/financeiro");
+  revalidatePath("/dashboard");
+
+  return {
+    ok: true,
+    data: updated,
   };
 }
 

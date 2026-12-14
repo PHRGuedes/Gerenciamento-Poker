@@ -280,24 +280,81 @@ export function DashboardClient({
 
       {/* Grid de Cards Financeiros Principais */}
       <div
-        className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
-          fiadoEnabled ? "xl:grid-cols-4" : "xl:grid-cols-3"
+        className={`grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 ${
+          fiadoEnabled ? "xl:grid-cols-5" : "xl:grid-cols-4"
         }`}
       >
         <Card>
           <CardContent className="p-5">
             <p className="text-xs font-medium text-zinc-400">
-              Caixa Real (Pix)
+              Caixa Total (Pix)
             </p>
             <p
               className={`money mt-1.5 text-2xl font-bold ${
-                metrics.caixaRealPix >= 0 ? "text-emerald-400" : "text-rose-400"
+                metrics.caixaTotalPix >= 0
+                  ? "text-emerald-400"
+                  : "text-rose-400"
               }`}
             >
-              {formatCurrency(metrics.caixaRealPix)}
+              {formatCurrency(metrics.caixaTotalPix)}
             </p>
             <p className="mt-1 text-[11px] text-zinc-500">
-              Entradas Pix − Saques pagos − Despesas − Retiradas
+              {metrics.despesasPendentes > 0
+                ? `Saldo real no banco • A pagar: ${formatCurrency(metrics.despesasPendentes)}`
+                : "Saldo real em conta (Jogadores + Rake)"}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5">
+            <p className="text-xs font-medium text-zinc-400">
+              Caixa Jogadores
+            </p>
+            <p
+              className={`money mt-1.5 text-2xl font-bold ${
+                metrics.caixaJogadores >= 0
+                  ? "text-sky-400"
+                  : "text-rose-400"
+              }`}
+            >
+              {formatCurrency(metrics.caixaJogadores)}
+            </p>
+            <p className="mt-1 text-[11px] text-zinc-500">
+              (Entradas − Saques) − Rake • sem despesas
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5">
+            <p className="text-xs font-medium text-zinc-400">
+              Caixa Nosso (Rake)
+            </p>
+            <p
+              className={`money mt-1.5 text-2xl font-bold ${
+                metrics.caixaNossoLiquido >= 0
+                  ? "text-emerald-400"
+                  : "text-rose-400"
+              }`}
+            >
+              {formatCurrency(metrics.caixaNossoLiquido)}
+            </p>
+            <p className="mt-1 text-[11px] text-zinc-400">
+              {metrics.despesasPendentes > 0 ? (
+                <>
+                  No banco:{" "}
+                  <span className="money font-semibold text-zinc-200">
+                    {formatCurrency(metrics.caixaNossoEmConta)}
+                  </span>{" "}
+                  • A pagar:{" "}
+                  <span className="money font-semibold text-amber-400">
+                    {formatCurrency(metrics.despesasPendentes)}
+                  </span>
+                </>
+              ) : (
+                `Rake − Despesas − Retiradas`
+              )}
             </p>
           </CardContent>
         </Card>
@@ -346,35 +403,6 @@ export function DashboardClient({
             </p>
             <p className="mt-1 text-[11px] text-zinc-500">
               {metrics.pendingWithdrawalsCount} solicitação(ões) aguardando Pix
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-xs font-medium text-zinc-400">
-              Lucro Líquido Acumulado
-            </p>
-            <p
-              className={`money mt-1.5 text-2xl font-bold ${
-                metrics.lucroLiquidoAcumulado >= 0
-                  ? "text-emerald-400"
-                  : "text-rose-400"
-              }`}
-            >
-              {formatCurrency(metrics.lucroLiquidoAcumulado)}
-            </p>
-            <p className="mt-1 text-[11px] text-zinc-400">
-              Disponível pós-retiradas:{" "}
-              <span
-                className={`money font-semibold ${
-                  metrics.lucroDisponivelPosRetiradas >= 0
-                    ? "text-emerald-400"
-                    : "text-rose-400"
-                }`}
-              >
-                {formatCurrency(metrics.lucroDisponivelPosRetiradas)}
-              </span>
             </p>
           </CardContent>
         </Card>
@@ -526,16 +554,16 @@ export function DashboardClient({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
               <p className="text-[11px] uppercase tracking-wider text-zinc-500">
-                (+) Caixa Real Pix
+                (+) Caixa Total Pix
               </p>
               <p
                 className={`money mt-1 text-lg font-bold ${
-                  metrics.caixaRealPix >= 0
+                  metrics.caixaTotalPix >= 0
                     ? "text-emerald-400"
                     : "text-rose-400"
                 }`}
               >
-                {formatCurrency(metrics.caixaRealPix)}
+                {formatCurrency(metrics.caixaTotalPix)}
               </p>
             </div>
 
