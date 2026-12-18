@@ -3,10 +3,14 @@
 import { useEffect } from "react";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { captureSafeException } from "@/lib/monitoring/report-error";
 
 export default function DashboardError({ error, reset }) {
   useEffect(() => {
-    // Registro apenas no console do servidor/navegador do gestor; nada é exibido na tela.
+    captureSafeException(error, {
+      area: "dashboard-error-boundary",
+      digest: error?.digest ?? "",
+    });
     console.error("[dashboard] erro de renderização", error?.digest ?? "");
   }, [error]);
 

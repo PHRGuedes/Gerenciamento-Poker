@@ -44,3 +44,6 @@ yarn-error.log*
 # local AI agents / kit
 .agents/
 .agent/
+
+# supabase cli cache
+supabase/.temp/

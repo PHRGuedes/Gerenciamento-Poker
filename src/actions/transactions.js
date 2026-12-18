@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireManager } from "@/lib/auth/require-manager";
+import { captureSafeException } from "@/lib/monitoring/report-error";
 import { parseCurrencyAmount } from "@/lib/utils/numbers";
 
 function revalidateFinanceRoutes() {
@@ -111,6 +112,12 @@ export async function sendChipsAction({
   });
 
   if (error) {
+    captureSafeException(error, {
+      action: "sendChipsAction",
+      area: "transactions",
+      clubId,
+      code: error.code,
+    });
     return {
       ok: false,
       error:
@@ -184,6 +191,12 @@ export async function registerCashoutOrPaymentAction({
   });
 
   if (error) {
+    captureSafeException(error, {
+      action: "registerCashoutOrPaymentAction",
+      area: "transactions",
+      clubId,
+      code: error.code,
+    });
     return {
       ok: false,
       error:
@@ -226,6 +239,12 @@ export async function markEntryAsPaidAction(transactionId, metodo = "pix") {
   });
 
   if (error) {
+    captureSafeException(error, {
+      action: "markEntryAsPaidAction",
+      area: "transactions",
+      clubId,
+      code: error.code,
+    });
     return {
       ok: false,
       error:
@@ -265,6 +284,12 @@ export async function confirmWithdrawalAction(transactionId) {
   });
 
   if (error) {
+    captureSafeException(error, {
+      action: "confirmWithdrawalAction",
+      area: "transactions",
+      clubId,
+      code: error.code,
+    });
     return {
       ok: false,
       error:
@@ -359,6 +384,12 @@ export async function editTransactionAction({
   });
 
   if (error) {
+    captureSafeException(error, {
+      action: "editTransactionAction",
+      area: "transactions",
+      clubId,
+      code: error.code,
+    });
     return {
       ok: false,
       error:
@@ -391,6 +422,12 @@ export async function deleteTransactionAction(transactionId) {
   });
 
   if (error) {
+    captureSafeException(error, {
+      action: "deleteTransactionAction",
+      area: "transactions",
+      clubId,
+      code: error.code,
+    });
     return {
       ok: false,
       error:
