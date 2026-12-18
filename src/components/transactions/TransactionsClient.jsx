@@ -17,11 +17,15 @@ export function TransactionsClient({
   sentChipEntries,
   pendingWithdrawals,
   allTransactions,
+  ledgerPagination,
+  ledgerFilters,
   caixaSummary = null,
   auditLogs = [],
   features = null,
 }) {
   const fiadoEnabled = features?.fiado !== false;
+  const exportacaoEnabled = features?.exportacao !== false;
+  const auditoriaEnabled = features?.auditoria !== false;
   const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState("enviar_fichas");
@@ -248,6 +252,10 @@ export function TransactionsClient({
         transactions={allTransactions}
         players={allPlayers}
         auditLogs={auditLogs}
+        pagination={ledgerPagination}
+        filters={ledgerFilters}
+        exportacaoEnabled={exportacaoEnabled}
+        auditoriaEnabled={auditoriaEnabled}
         onActionSuccess={handleRefresh}
       />
 

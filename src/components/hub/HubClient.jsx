@@ -295,15 +295,15 @@ export function HubClient({
                     </div>
                   </div>
 
-                  {/* Módulos ativos (Feature Flags) */}
+                  {/* Visibilidade ativa (Feature Flags) */}
                   <div className="space-y-1.5">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                      Módulos ativos
+                      Abas e módulos ativos ({activeFeatures.length})
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {activeFeatures.length === 0 ? (
                         <span className="text-xs text-zinc-500">
-                          Apenas módulo base (Jogadores e Caixa Pix)
+                          Nenhuma aba ou módulo ativo
                         </span>
                       ) : (
                         activeFeatures.map((f) => (
@@ -312,7 +312,7 @@ export function HubClient({
                             className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium ${theme.badgeClass}`}
                           >
                             <Spade className="h-3 w-3" aria-hidden="true" />
-                            <span>{f.label}</span>
+                            <span>{f.label.replace(/^Aba\s+/, "")}</span>
                           </span>
                         ))
                       )}

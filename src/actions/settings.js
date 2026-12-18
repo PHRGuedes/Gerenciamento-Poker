@@ -2,30 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requireManager } from "@/lib/auth/require-manager";
+import { parseLocaleNumber } from "@/lib/utils/numbers";
 
 const ALLOWED_OPERATION_TYPES = new Set(["online", "fisica", "hibrida"]);
-
-function parseDecimal(rawValue, fallback = NaN) {
-  if (rawValue === null || rawValue === undefined || rawValue === "") {
-    return fallback;
-  }
-
-  if (typeof rawValue === "number") {
-    return rawValue;
-  }
-
-  const text = String(rawValue).trim();
-  if (!text) return NaN;
-
-  let normalized = text.replace(/\s+/g, "");
-  if (normalized.includes(",") && normalized.includes(".")) {
-    normalized = normalized.replace(/\./g, "").replace(",", ".");
-  } else if (normalized.includes(",")) {
-    normalized = normalized.replace(",", ".");
-  }
-
-  return Number(normalized);
-}
 
 export async function updateClubSettingsAction(data) {
   const { supabase, clubId } = await requireManager();
@@ -39,8 +18,8 @@ export async function updateClubSettingsAction(data) {
     ? data.tipo_operacao
     : undefined;
   const chavePix = String(data?.chave_pix ?? "").trim();
-  const rakePadrao = parseDecimal(data?.rake_padrao_percent, 0);
-  const cucuruchoPadrao = parseDecimal(data?.cucurucho_padrao, 0);
+  const rakePadrao = parseLocaleNumber(data?.rake_padrao_percent, { fallback: 0 });
+  const cucuruchoPadrao = parseLocaleNumber(data?.cucurucho_padrao, { fallback: 0 });
   const divisaoDefinida = Boolean(data?.divisao_socios_definida);
 
   if (!nomeClube) {
@@ -64,7 +43,7 @@ export async function updateClubSettingsAction(data) {
   const sanitizedPartners = rawPartners
     .map((item) => ({
       nome: String(item?.nome ?? "").trim(),
-      percentual: Math.round(parseDecimal(item?.percentual) * 100) / 100,
+      percentual: Math.round(parseLocaleNumber(item?.percentual) * 100) / 100,
     }))
     .filter((item) => item.nome || !Number.isNaN(item.percentual));
 

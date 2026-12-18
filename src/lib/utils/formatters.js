@@ -160,11 +160,15 @@ export function buildSaoPauloDateFilterBounds(
     return { start: yesterdayIso, end: yesterdayIso };
   }
 
-  if (dateFilter === "7dias") {
+  if (dateFilter === "7dias" || dateFilter === "7d") {
     return { start: shiftSaoPauloIsoDays(todayIso, -6), end: todayIso };
   }
 
-  if (dateFilter === "mes") {
+  if (dateFilter === "30dias" || dateFilter === "30d") {
+    return { start: shiftSaoPauloIsoDays(todayIso, -29), end: todayIso };
+  }
+
+  if (dateFilter === "mes" || dateFilter === "mes_atual") {
     return { start: `${todayIso.slice(0, 7)}-01`, end: todayIso };
   }
 
@@ -181,6 +185,24 @@ export function buildSaoPauloDateFilterBounds(
   return null;
 }
 
+export function saoPauloDateBoundsToTimestampRange(bounds) {
+  if (!bounds) {
+    return { startIso: null, endIso: null };
+  }
+
+  const isoRegex = /^\d{4}-\d{2}-\d{2}$/;
+  const startIso =
+    bounds.start && isoRegex.test(bounds.start)
+      ? `${bounds.start}T00:00:00-03:00`
+      : null;
+  const endIso =
+    bounds.end && isoRegex.test(bounds.end)
+      ? `${bounds.end}T23:59:59.999-03:00`
+      : null;
+
+  return { startIso, endIso };
+}
+
 export function matchesSaoPauloDateBounds(dateValue, bounds) {
   if (!bounds) return true;
   const iso = toSaoPauloDateIso(dateValue);
@@ -188,4 +210,18 @@ export function matchesSaoPauloDateBounds(dateValue, bounds) {
   if (bounds.start && iso < bounds.start) return false;
   if (bounds.end && iso > bounds.end) return false;
   return true;
+}
+
+export function computeDebtAgeDays(
+  createdAt,
+  todayIso = toSaoPauloDateIso(new Date())
+) {
+  const startIso = toSaoPauloDateIso(createdAt);
+  if (!startIso || !todayIso) return 0;
+
+  const startMs = new Date(`${startIso}T12:00:00Z`).getTime();
+  const endMs = new Date(`${todayIso}T12:00:00Z`).getTime();
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return 0;
+
+  return Math.max(0, Math.round((endMs - startMs) / 86_400_000));
 }

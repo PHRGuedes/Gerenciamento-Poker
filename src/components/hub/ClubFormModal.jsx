@@ -70,6 +70,50 @@ export function ClubFormModal({ isOpen, onClose, club, onSuccess }) {
     }));
   }
 
+  function applyFeaturePreset(preset) {
+    if (preset === "all_ready") {
+      setFormData((prev) => ({
+        ...prev,
+        features: {
+          ...prev.features,
+          dashboard: true,
+          jogadores: true,
+          movimentacoes: true,
+          mesas: true,
+          financeiro: true,
+          configuracoes: true,
+          fiado: true,
+          conciliacao: true,
+          aging: true,
+          exportacao: true,
+          auditoria: true,
+        },
+      }));
+    } else if (preset === "minimal") {
+      setFormData((prev) => ({
+        ...prev,
+        features: {
+          ...prev.features,
+          dashboard: true,
+          jogadores: true,
+          movimentacoes: true,
+          mesas: false,
+          financeiro: false,
+          configuracoes: true,
+          fiado: false,
+          conciliacao: false,
+          aging: false,
+          exportacao: false,
+          auditoria: false,
+        },
+      }));
+    }
+  }
+
+  const menuFeatures = CLUB_FEATURES_META.filter((f) => f.group === "menu");
+  const coreFeatures = CLUB_FEATURES_META.filter((f) => f.group === "feature");
+  const futureFeatures = CLUB_FEATURES_META.filter((f) => f.group === "future");
+
   async function handleSubmit(event) {
     event.preventDefault();
     if (submitLock.current) return;
@@ -276,53 +320,93 @@ export function ClubFormModal({ isOpen, onClose, club, onSuccess }) {
           </div>
         </fieldset>
 
-        {/* Feature Flags / Módulos */}
-        <fieldset className="space-y-2.5">
-          <legend className="text-xs font-medium text-zinc-300">
-            Módulos Liberados (Feature Flags)
-          </legend>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {CLUB_FEATURES_META.map((feat) => {
-              const active = Boolean(formData.features?.[feat.key]);
-              return (
-                <button
-                  key={feat.key}
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => toggleFeature(feat.key)}
-                  className={`flex cursor-pointer items-start justify-between gap-2 rounded-xl border p-3 text-left transition ${
-                    active
-                      ? "border-emerald-500/40 bg-emerald-500/10 text-zinc-100"
-                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold">
-                        {feat.label}
-                      </span>
-                      {!feat.ready && (
-                        <Badge variant="neutral">Futuro</Badge>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-zinc-400">
-                      {feat.description}
-                    </p>
-                  </div>
-                  <span
-                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                      active
-                        ? "border-emerald-500 bg-emerald-500 text-zinc-950"
-                        : "border-zinc-700 bg-zinc-900"
-                    }`}
-                  >
-                    {active && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-                  </span>
-                </button>
-              );
-            })}
+        {/* Feature Flags / Visibilidade por clube */}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-zinc-200">
+                Personalização de Visibilidade (Somente Admin Geral)
+              </p>
+              <p className="text-[11px] text-zinc-500">
+                Escolha exatamente quais abas do menu e funcionalidades ficam
+                visíveis para este clube.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => applyFeaturePreset("all_ready")}
+                className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-300"
+              >
+                Liberar tudo
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => applyFeaturePreset("minimal")}
+                className="cursor-pointer rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
+              >
+                Essencial
+              </button>
+            </div>
           </div>
-        </fieldset>
+
+          {[
+            { title: "Abas do Menu Lateral", items: menuFeatures },
+            { title: "Funcionalidades Internas", items: coreFeatures },
+            { title: "Módulos Futuros", items: futureFeatures },
+          ].map((section) => (
+            <fieldset key={section.title} className="space-y-2">
+              <legend className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                {section.title}
+              </legend>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {section.items.map((feat) => {
+                  const active = Boolean(formData.features?.[feat.key]);
+                  return (
+                    <button
+                      key={feat.key}
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => toggleFeature(feat.key)}
+                      className={`flex cursor-pointer items-start justify-between gap-2 rounded-xl border p-3 text-left transition ${
+                        active
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-zinc-100"
+                          : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-semibold">
+                            {feat.label}
+                          </span>
+                          {!feat.ready && (
+                            <Badge variant="neutral">Futuro</Badge>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-zinc-400">
+                          {feat.description}
+                        </p>
+                      </div>
+                      <span
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                          active
+                            ? "border-emerald-500 bg-emerald-500 text-zinc-950"
+                            : "border-zinc-700 bg-zinc-900"
+                        }`}
+                      >
+                        {active && (
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ))}
+        </div>
       </form>
     </Modal>
   );

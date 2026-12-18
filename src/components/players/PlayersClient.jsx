@@ -9,15 +9,21 @@ import { PlayersHeader } from "@/components/players/PlayersHeader";
 import { PlayersTable } from "@/components/players/PlayersTable";
 import { Card, CardContent } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/ToastProvider";
+import { downloadCsv } from "@/lib/utils/export";
 import { formatCurrency } from "@/lib/utils/formatters";
 
 const VALID_FILTERS = new Set(["todos", "ativos", "fiado_aberto", "bloqueados"]);
 
 export function PlayersClient({
   initialPlayers,
+  debtAgeByPlayer = {},
+  features = null,
   clubSettings,
   initialStatusFilter = "todos",
 }) {
+  const fiadoEnabled = features?.fiado !== false;
+  const agingEnabled = features?.aging !== false;
+  const exportacaoEnabled = features?.exportacao !== false;
   const router = useRouter();
   const toast = useToast();
 
@@ -161,6 +167,36 @@ export function PlayersClient({
     }
   }
 
+  function handleExportCsv() {
+    if (!filteredPlayers.length) {
+      toast.info("Não há jogadores no filtro atual para exportar.");
+      return;
+    }
+
+    const headers = [
+      "Nick",
+      "Nome",
+      "ID Plataforma",
+      "Telefone",
+      "Função",
+      "Status",
+      "Saldo Atual (R$)",
+      "Dias em Aberto",
+    ];
+    const rows = filteredPlayers.map((p) => [
+      p.nick || "",
+      p.nome || "",
+      p.id_suprema || "",
+      p.telefone || "",
+      p.funcao || "jogador",
+      p.ativo ? "Ativo" : "Bloqueado",
+      Number(p.saldo_atual ?? 0).toFixed(2).replace(".", ","),
+      debtAgeByPlayer[p.id] ?? 0,
+    ]);
+    downloadCsv("jogadores.csv", headers, rows);
+    toast.success("CSV de jogadores exportado!");
+  }
+
   return (
     <div className="space-y-6">
       <PlayersHeader
@@ -170,6 +206,9 @@ export function PlayersClient({
         onStatusFilterChange={setStatusFilter}
         counts={stats}
         onCreateClick={handleOpenCreate}
+        onExportCsv={handleExportCsv}
+        fiadoEnabled={fiadoEnabled}
+        exportacaoEnabled={exportacaoEnabled}
       />
 
       {/* Cartões de resumo rápido */}
@@ -227,6 +266,8 @@ export function PlayersClient({
 
       <PlayersTable
         players={filteredPlayers}
+        debtAgeByPlayer={debtAgeByPlayer}
+        agingEnabled={fiadoEnabled && agingEnabled}
         togglingPlayerId={togglingPlayerId}
         hasActiveFilters={Boolean(search.trim()) || statusFilter !== "todos"}
         onResetFilters={() => {

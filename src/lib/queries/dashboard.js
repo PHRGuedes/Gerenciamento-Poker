@@ -1,214 +1,5 @@
-function round2(value) {
-  return Math.round((Number(value) || 0) * 100) / 100;
-}
-
-const saoPauloDateFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Sao_Paulo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-function getSaoPauloDateIso(dateInput) {
-  if (!dateInput) return "";
-  const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
-  if (Number.isNaN(date.getTime())) return "";
-  return saoPauloDateFormatter.format(date);
-}
-
-/**
- * Calcula os indicadores executivos e listas operacionais do Dashboard a partir
- * dos dados crus retornados pelo Supabase. Função pura para facilitar auditoria.
- */
-export function computeDashboardMetrics({
-  players = [],
-  transactions = [],
-  tables = [],
-  templates = [],
-  expenses = [],
-  withdrawals = [],
-  clubSettings = null,
-  profiles = [],
-  todayIso = getSaoPauloDateIso(new Date()),
-}) {
-  const playersMap = new Map(players.map((p) => [p.id, p]));
-  const profilesMap = new Map(
-    profiles.map((prof) => [prof.id, prof.nick || prof.nome])
-  );
-
-  let entradasPix = 0;
-  let saquesPagos = 0;
-  let saquesPendentes = 0;
-
-  let fichasEnviadasDia = 0;
-  let enviosDiaCount = 0;
-  let entradasPixDia = 0;
-  let saquesPagosDia = 0;
-  let movimentacoesDiaCount = 0;
-
-  transactions.forEach((tx) => {
-    const valor = Number(tx.valor ?? 0);
-    const recebidoPix = Number(tx.valor_recebido_pix ?? 0);
-    const createdToday = getSaoPauloDateIso(tx.created_at) === todayIso;
-
-    if (createdToday) {
-      movimentacoesDiaCount += 1;
-    }
-
-    if (tx.tipo === "buyin_pix" || tx.tipo === "pagamento_fiado") {
-      const amount = Math.max(valor, recebidoPix);
-      entradasPix += amount;
-      if (createdToday) {
-        entradasPixDia += amount;
-      }
-    } else if (tx.tipo === "buyin_fiado" && recebidoPix > 0) {
-      // Caso um card fiado tenha sido quitado com 1 clique via marcar_entrada_paga ou pago parcial
-      entradasPix += recebidoPix;
-      if (
-        getSaoPauloDateIso(tx.pagamento_confirmado_at || tx.created_at) ===
-        todayIso
-      ) {
-        entradasPixDia += recebidoPix;
-      }
-    }
-
-    if (
-      (tx.tipo === "buyin_pix" || tx.tipo === "buyin_fiado") &&
-      createdToday
-    ) {
-      fichasEnviadasDia += valor;
-      enviosDiaCount += 1;
-    }
-
-    if (tx.status_saque === "pago") {
-      const saqueValor = Number(tx.valor_saque_pix ?? 0);
-      saquesPagos += saqueValor;
-      if (getSaoPauloDateIso(tx.paid_at || tx.created_at) === todayIso) {
-        saquesPagosDia += saqueValor;
-      }
-    } else if (tx.status_saque === "pendente") {
-      saquesPendentes += Number(tx.valor_saque_pix ?? 0);
-    }
-  });
-
-  const totalDespesas = expenses.reduce(
-    (sum, e) => sum + Number(e.valor ?? 0),
-    0
-  );
-
-  const totalRetiradas = withdrawals.reduce(
-    (sum, w) => sum + Number(w.valor ?? 0),
-    0
-  );
-
-  const caixaRealPix = round2(
-    entradasPix - saquesPagos - totalDespesas - totalRetiradas
-  );
-
-  const debtors = players
-    .filter((p) => Number(p.saldo_atual ?? 0) < 0)
-    .sort((a, b) => Number(a.saldo_atual) - Number(b.saldo_atual));
-
-  const totalAReceberFiado = round2(
-    debtors.reduce((sum, p) => sum + Math.abs(Number(p.saldo_atual ?? 0)), 0)
-  );
-
-  const openTables = tables
-    .filter((t) => t.status === "aberta")
-    .map((t) => ({
-      ...t,
-      openedByName: t.opened_by ? (profilesMap.get(t.opened_by) ?? null) : null,
-    }));
-
-  const rakeAcumulado = round2(
-    tables
-      .filter((t) => t.status === "encerrada")
-      .reduce((sum, t) => sum + Number(t.rake_gerado ?? 0), 0)
-  );
-
-  const rakeDia = round2(
-    tables
-      .filter(
-        (t) =>
-          t.status === "encerrada" &&
-          getSaoPauloDateIso(t.closed_at || t.opened_at) === todayIso
-      )
-      .reduce((sum, t) => sum + Number(t.rake_gerado ?? 0), 0)
-  );
-
-  const lucroLiquidoAcumulado = round2(rakeAcumulado - totalDespesas);
-  const lucroDisponivelPosRetiradas = round2(
-    lucroLiquidoAcumulado - totalRetiradas
-  );
-
-  const saquesPendentesRounded = round2(saquesPendentes);
-  const lastroCalculado = round2(
-    caixaRealPix + totalAReceberFiado - saquesPendentesRounded
-  );
-  const alertaLiquidez = caixaRealPix < saquesPendentesRounded;
-  const deficitLiquidez = alertaLiquidez
-    ? round2(saquesPendentesRounded - caixaRealPix)
-    : 0;
-
-  const enrichedTransactions = transactions.map((tx) => ({
-    ...tx,
-    player: playersMap.get(tx.player_id) ?? null,
-    createdByName: tx.created_by
-      ? (profilesMap.get(tx.created_by) ?? null)
-      : null,
-  }));
-
-  const allPendingWithdrawals = enrichedTransactions
-    .filter((tx) => tx.status_saque === "pendente")
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-
-  const pendingChipEntries = enrichedTransactions
-    .filter(
-      (tx) => tx.tipo === "buyin_fiado" && tx.status_pagamento === "pendente"
-    )
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-
-  return {
-    metrics: {
-      caixaRealPix,
-      totalAReceberFiado,
-      saquesPendentes: saquesPendentesRounded,
-      lucroLiquidoAcumulado,
-      lucroDisponivelPosRetiradas,
-      rakeAcumulado,
-      totalDespesas: round2(totalDespesas),
-      totalRetiradas: round2(totalRetiradas),
-      lastroCalculado,
-      alertaLiquidez,
-      deficitLiquidez,
-      pendingWithdrawalsCount: allPendingWithdrawals.length,
-      openTablesCount: openTables.length,
-      debtorsCount: debtors.length,
-      todayIso,
-      daily: {
-        fichasEnviadasDia: round2(fichasEnviadasDia),
-        enviosDiaCount,
-        entradasPixDia: round2(entradasPixDia),
-        saquesPagosDia: round2(saquesPagosDia),
-        saldoPixDia: round2(entradasPixDia - saquesPagosDia),
-        rakeDia,
-        movimentacoesDiaCount,
-      },
-    },
-    activePlayers: players.filter((p) => p.ativo),
-    openTables,
-    templates,
-    pendingWithdrawals: allPendingWithdrawals.slice(0, 5),
-    pendingChipEntries,
-    debtors,
-    recentTransactions: enrichedTransactions.slice(0, 8),
-    clubSettings,
-    defaults: {
-      rake: Number(clubSettings?.rake_padrao_percent ?? 5),
-      cucurucho: Number(clubSettings?.cucurucho_padrao ?? 3),
-    },
-  };
-}
+import { computeDebtAgeDays, toSaoPauloDateIso } from "@/lib/utils/formatters";
+import { round2 } from "@/lib/utils/numbers";
 
 /**
  * Consulta métricas agregadas no PostgreSQL (via RPC) e apenas os registros
@@ -235,12 +26,13 @@ export async function getDashboardMetrics(supabase, club) {
     pendingChipEntriesResult,
     recentTransactionsResult,
     profilesResult,
+    reconciliationsResult,
   ] = await Promise.all([
     supabase.rpc("get_dashboard_summary", { p_club_id: clubId }),
     supabase
       .from("players")
       .select(
-        "id, nome, nick, id_suprema, telefone, funcao, limite_fiado, saldo_atual, ativo"
+        "id, nome, nick, id_suprema, telefone, funcao, saldo_atual, ativo"
       )
       .eq("club_id", clubId)
       .order("nick", { ascending: true }),
@@ -283,6 +75,14 @@ export async function getDashboardMetrics(supabase, club) {
       .from("profiles")
       .select("id, nome, nick")
       .or(`club_id.eq.${clubId},is_super_admin.eq.true`),
+    supabase
+      .from("bank_reconciliations")
+      .select(
+        "id, saldo_banco_informado, caixa_calculado, diferenca, observacoes, reconciled_by, created_at"
+      )
+      .eq("club_id", clubId)
+      .order("created_at", { ascending: false })
+      .limit(10),
   ]);
 
   const firstError =
@@ -350,8 +150,25 @@ export async function getDashboardMetrics(supabase, club) {
   const caixaJogadores = round2(caixaTotalPix - caixaNossoEmConta);
   const caixaRealPix = caixaTotalPix;
 
+  const todayIso = summary.today_iso || toSaoPauloDateIso(new Date());
+
+  const oldestUnpaidByPlayer = new Map();
+  (pendingChipEntriesResult.data ?? []).forEach((tx) => {
+    if (!oldestUnpaidByPlayer.has(tx.player_id)) {
+      oldestUnpaidByPlayer.set(tx.player_id, tx.created_at);
+    }
+  });
+
   const debtors = players
     .filter((p) => Number(p.saldo_atual ?? 0) < 0)
+    .map((p) => {
+      const oldestDebtAt = oldestUnpaidByPlayer.get(p.id) ?? null;
+      return {
+        ...p,
+        oldestDebtAt,
+        debtAgeDays: oldestDebtAt ? computeDebtAgeDays(oldestDebtAt, todayIso) : 0,
+      };
+    })
     .sort((a, b) => Number(a.saldo_atual) - Number(b.saldo_atual));
 
   const totalAReceberFiado = round2(
@@ -377,6 +194,13 @@ export async function getDashboardMetrics(supabase, club) {
   const entradasPixDia = round2(summary.entradas_pix_dia ?? 0);
   const saquesPagosDia = round2(summary.saques_pagos_dia ?? 0);
 
+  const reconciliations = (reconciliationsResult?.data ?? []).map((item) => ({
+    ...item,
+    reconciledByName: item.reconciled_by
+      ? (profilesMap.get(item.reconciled_by) ?? null)
+      : null,
+  }));
+
   return {
     ok: true,
     metrics: {
@@ -400,7 +224,7 @@ export async function getDashboardMetrics(supabase, club) {
       pendingWithdrawalsCount: Number(summary.pending_withdrawals_count ?? 0),
       openTablesCount: openTables.length,
       debtorsCount: debtors.length,
-      todayIso: summary.today_iso || getSaoPauloDateIso(new Date()),
+      todayIso,
       daily: {
         fichasEnviadasDia: round2(summary.fichas_enviadas_dia ?? 0),
         enviosDiaCount: Number(summary.envios_dia_count ?? 0),
@@ -421,6 +245,7 @@ export async function getDashboardMetrics(supabase, club) {
       enrichTransaction
     ),
     debtors,
+    reconciliations,
     recentTransactions: (recentTransactionsResult.data ?? []).map(
       enrichTransaction
     ),

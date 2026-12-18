@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Search, X } from "lucide-react";
+import { Download, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
 const FILTER_OPTIONS = [
@@ -17,7 +17,14 @@ export function PlayersHeader({
   onStatusFilterChange,
   counts,
   onCreateClick,
+  onExportCsv,
+  fiadoEnabled = true,
+  exportacaoEnabled = true,
 }) {
+  const visibleFilters = fiadoEnabled
+    ? FILTER_OPTIONS
+    : FILTER_OPTIONS.filter((opt) => opt.key !== "fiado_aberto");
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -26,20 +33,29 @@ export function PlayersHeader({
             Jogadores
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            CRM do Clube do Ph, acompanhamento de saldo e envio de extrato via
+            CRM do clube, acompanhamento de saldo e envio de extrato via
             WhatsApp.
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          size="md"
-          onClick={onCreateClick}
-          className="w-full shrink-0 sm:w-auto"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Novo Jogador</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {exportacaoEnabled && onExportCsv && (
+            <Button variant="secondary" size="md" onClick={onExportCsv}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>Exportar CSV</span>
+            </Button>
+          )}
+
+          <Button
+            variant="primary"
+            size="md"
+            onClick={onCreateClick}
+            className="w-full shrink-0 sm:w-auto"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Novo Jogador</span>
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -73,7 +89,7 @@ export function PlayersHeader({
           aria-label="Filtrar jogadores por status"
           className="flex flex-wrap items-center gap-2"
         >
-          {FILTER_OPTIONS.map((option) => {
+          {visibleFilters.map((option) => {
             const active = statusFilter === option.key;
             const count = counts?.[option.key] ?? 0;
 

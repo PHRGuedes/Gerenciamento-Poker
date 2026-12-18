@@ -4,7 +4,12 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ACTIVE_CLUB_COOKIE, requireSuperAdmin } from "@/lib/auth/require-manager";
-import { CLUB_THEMES, normalizeClubFeatures } from "@/lib/clubs/theme";
+import {
+  CLUB_THEMES,
+  getDefaultClubRoute,
+  normalizeClubFeatures,
+} from "@/lib/clubs/theme";
+import { parseLocaleNumber } from "@/lib/utils/numbers";
 
 const ALLOWED_TYPES = new Set(["online", "fisica", "hibrida"]);
 const ALLOWED_PLANS = new Set(["basico", "completo", "personalizado"]);
@@ -19,15 +24,6 @@ function slugify(value) {
     .slice(0, 48);
 }
 
-function parseDecimal(rawValue, fallback = 0) {
-  if (rawValue === null || rawValue === undefined || rawValue === "") {
-    return fallback;
-  }
-  const normalized = String(rawValue).trim().replace(",", ".");
-  const parsed = Number(normalized);
-  return Number.isNaN(parsed) ? fallback : parsed;
-}
-
 export async function selectActiveClubAction(clubId, redirectTo = "/dashboard") {
   const { supabase } = await requireSuperAdmin();
 
@@ -37,7 +33,7 @@ export async function selectActiveClubAction(clubId, redirectTo = "/dashboard") 
 
   const { data: club, error } = await supabase
     .from("clubs")
-    .select("id")
+    .select("id, features")
     .eq("id", clubId)
     .maybeSingle();
 
@@ -56,7 +52,11 @@ export async function selectActiveClubAction(clubId, redirectTo = "/dashboard") 
   revalidatePath("/", "layout");
 
   if (redirectTo) {
-    redirect(redirectTo);
+    const targetRoute =
+      redirectTo === "/dashboard"
+        ? getDefaultClubRoute(club.features)
+        : redirectTo;
+    redirect(targetRoute);
   }
 
   return { ok: true };
@@ -78,11 +78,20 @@ export async function createClubAction(data) {
   const plano = ALLOWED_PLANS.has(data?.plano) ? data.plano : "completo";
   const rakePadrao = Math.max(
     0,
-    Math.min(100, parseDecimal(data?.rake_padrao_percent, 5))
+    Math.min(
+      100,
+      parseLocaleNumber(data?.rake_padrao_percent, {
+        fallback: 5,
+        fallbackOnNaN: true,
+      })
+    )
   );
   const cucuruchoPadrao = Math.max(
     0,
-    parseDecimal(data?.cucurucho_padrao, 3)
+    parseLocaleNumber(data?.cucurucho_padrao, {
+      fallback: 3,
+      fallbackOnNaN: true,
+    })
   );
   const features = normalizeClubFeatures(data?.features);
 
@@ -157,11 +166,24 @@ export async function updateClubByAdminAction(clubId, data) {
     plano: ALLOWED_PLANS.has(data?.plano) ? data.plano : "completo",
     rake_padrao_percent: Math.max(
       0,
-      Math.min(100, Math.round(parseDecimal(data?.rake_padrao_percent, 5) * 100) / 100)
+      Math.min(
+        100,
+        Math.round(
+          parseLocaleNumber(data?.rake_padrao_percent, {
+            fallback: 5,
+            fallbackOnNaN: true,
+          }) * 100
+        ) / 100
+      )
     ),
     cucurucho_padrao: Math.max(
       0,
-      Math.round(parseDecimal(data?.cucurucho_padrao, 3) * 100) / 100
+      Math.round(
+        parseLocaleNumber(data?.cucurucho_padrao, {
+          fallback: 3,
+          fallbackOnNaN: true,
+        }) * 100
+      ) / 100
     ),
     features: normalizeClubFeatures(data?.features),
     ativo: data?.ativo !== false,

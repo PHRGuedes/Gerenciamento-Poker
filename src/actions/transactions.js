@@ -2,35 +2,34 @@
 
 import { revalidatePath } from "next/cache";
 import { requireManager } from "@/lib/auth/require-manager";
-
-function parsePositiveAmount(rawValue) {
-  if (rawValue === null || rawValue === undefined || rawValue === "") {
-    return NaN;
-  }
-
-  if (typeof rawValue === "number") {
-    return Math.round(rawValue * 100) / 100;
-  }
-
-  const text = String(rawValue).trim();
-  if (!text) return NaN;
-
-  let normalized = text.replace(/\s+/g, "");
-  if (normalized.includes(",") && normalized.includes(".")) {
-    normalized = normalized.replace(/\./g, "").replace(",", ".");
-  } else if (normalized.includes(",")) {
-    normalized = normalized.replace(",", ".");
-  }
-
-  const parsed = Number(normalized);
-  if (Number.isNaN(parsed)) return NaN;
-  return Math.round(parsed * 100) / 100;
-}
+import { parseCurrencyAmount } from "@/lib/utils/numbers";
 
 function revalidateFinanceRoutes() {
   revalidatePath("/movimentacoes");
   revalidatePath("/jogadores");
   revalidatePath("/dashboard");
+}
+
+async function assertPlayerBelongsToClub(supabase, playerId, clubId) {
+  const { data } = await supabase
+    .from("players")
+    .select("id")
+    .eq("id", playerId)
+    .eq("club_id", clubId)
+    .maybeSingle();
+
+  return Boolean(data);
+}
+
+async function assertTransactionBelongsToClub(supabase, transactionId, clubId) {
+  const { data } = await supabase
+    .from("transactions")
+    .select("id")
+    .eq("id", transactionId)
+    .eq("club_id", clubId)
+    .maybeSingle();
+
+  return Boolean(data);
 }
 
 export async function sendChipsAction({
@@ -39,7 +38,6 @@ export async function sendChipsAction({
   pago,
   valor_pago = 0,
   observacoes = "",
-  forcar_limite = true,
 }) {
   const { clubId, features, supabase } = await requireManager();
 
@@ -50,7 +48,7 @@ export async function sendChipsAction({
     };
   }
 
-  const parsedValue = parsePositiveAmount(valor);
+  const parsedValue = parseCurrencyAmount(valor);
   if (Number.isNaN(parsedValue) || parsedValue <= 0) {
     return {
       ok: false,
@@ -68,7 +66,7 @@ export async function sendChipsAction({
   const parsedPaid =
     valor_pago === 0 || valor_pago === "" || valor_pago === null || valor_pago === undefined
       ? 0
-      : parsePositiveAmount(valor_pago);
+      : parseCurrencyAmount(valor_pago);
 
   if (Number.isNaN(parsedPaid) || parsedPaid < 0) {
     return {
@@ -93,14 +91,7 @@ export async function sendChipsAction({
     };
   }
 
-  const { data: playerCheck } = await supabase
-    .from("players")
-    .select("id")
-    .eq("id", player_id)
-    .eq("club_id", clubId)
-    .maybeSingle();
-
-  if (!playerCheck) {
+  if (!(await assertPlayerBelongsToClub(supabase, player_id, clubId))) {
     return {
       ok: false,
       error: "Jogador não encontrado neste clube.",
@@ -114,7 +105,6 @@ export async function sendChipsAction({
     p_tipo: tipo,
     p_valor: parsedValue,
     p_observacoes: String(observacoes ?? "").trim() || null,
-    p_forcar_limite: Boolean(forcar_limite),
     p_valor_pago: isFullyPaid ? 0 : parsedPaid,
     p_gerar_saque_pix: true,
     p_abater_fiado: true,
@@ -168,21 +158,14 @@ export async function registerCashoutOrPaymentAction({
     };
   }
 
-  const { data: playerCheck } = await supabase
-    .from("players")
-    .select("id")
-    .eq("id", player_id)
-    .eq("club_id", clubId)
-    .maybeSingle();
-
-  if (!playerCheck) {
+  if (!(await assertPlayerBelongsToClub(supabase, player_id, clubId))) {
     return {
       ok: false,
       error: "Jogador não encontrado neste clube.",
     };
   }
 
-  const parsedValue = parsePositiveAmount(valor);
+  const parsedValue = parseCurrencyAmount(valor);
   if (Number.isNaN(parsedValue) || parsedValue <= 0) {
     return {
       ok: false,
@@ -195,7 +178,6 @@ export async function registerCashoutOrPaymentAction({
     p_tipo: tipo,
     p_valor: parsedValue,
     p_observacoes: String(observacoes ?? "").trim() || null,
-    p_forcar_limite: false,
     p_valor_pago: 0,
     p_gerar_saque_pix: tipo === "cashout" ? Boolean(gerar_saque_pix) : true,
     p_abater_fiado: tipo === "cashout" ? Boolean(abater_fiado) : true,
@@ -219,7 +201,7 @@ export async function registerCashoutOrPaymentAction({
 }
 
 export async function markEntryAsPaidAction(transactionId, metodo = "pix") {
-  const { supabase } = await requireManager();
+  const { clubId, supabase } = await requireManager();
 
   if (!transactionId) {
     return {
@@ -228,11 +210,19 @@ export async function markEntryAsPaidAction(transactionId, metodo = "pix") {
     };
   }
 
+  if (!(await assertTransactionBelongsToClub(supabase, transactionId, clubId))) {
+    return {
+      ok: false,
+      error: "Entrada de fichas não encontrada neste clube.",
+    };
+  }
+
   const normalizedMetodo = metodo === "fichas" ? "fichas" : "pix";
 
   const { data, error } = await supabase.rpc("marcar_entrada_paga", {
     p_transaction_id: transactionId,
     p_metodo: normalizedMetodo,
+    p_club_id: clubId,
   });
 
   if (error) {
@@ -253,7 +243,7 @@ export async function markEntryAsPaidAction(transactionId, metodo = "pix") {
 }
 
 export async function confirmWithdrawalAction(transactionId) {
-  const { supabase } = await requireManager();
+  const { clubId, supabase } = await requireManager();
 
   if (!transactionId) {
     return {
@@ -262,8 +252,16 @@ export async function confirmWithdrawalAction(transactionId) {
     };
   }
 
+  if (!(await assertTransactionBelongsToClub(supabase, transactionId, clubId))) {
+    return {
+      ok: false,
+      error: "Saque não encontrado neste clube.",
+    };
+  }
+
   const { data, error } = await supabase.rpc("confirmar_saque_pix", {
     p_transaction_id: transactionId,
+    p_club_id: clubId,
   });
 
   if (error) {
@@ -293,7 +291,7 @@ export async function editTransactionAction({
   abater_fiado = true,
   observacoes = "",
 }) {
-  const { supabase } = await requireManager();
+  const { clubId, supabase } = await requireManager();
 
   if (!transaction_id || !player_id) {
     return {
@@ -302,7 +300,26 @@ export async function editTransactionAction({
     };
   }
 
-  const parsedValue = parsePositiveAmount(valor);
+  const [txInClub, playerInClub] = await Promise.all([
+    assertTransactionBelongsToClub(supabase, transaction_id, clubId),
+    assertPlayerBelongsToClub(supabase, player_id, clubId),
+  ]);
+
+  if (!txInClub) {
+    return {
+      ok: false,
+      error: "Lançamento não encontrado neste clube.",
+    };
+  }
+
+  if (!playerInClub) {
+    return {
+      ok: false,
+      error: "Jogador não encontrado neste clube.",
+    };
+  }
+
+  const parsedValue = parseCurrencyAmount(valor);
   if (Number.isNaN(parsedValue) || parsedValue <= 0) {
     return {
       ok: false,
@@ -313,7 +330,7 @@ export async function editTransactionAction({
   const parsedPaid =
     valor_pago === 0 || valor_pago === "" || valor_pago === null || valor_pago === undefined
       ? 0
-      : parsePositiveAmount(valor_pago);
+      : parseCurrencyAmount(valor_pago);
 
   if (Number.isNaN(parsedPaid) || parsedPaid < 0) {
     return {
@@ -338,6 +355,7 @@ export async function editTransactionAction({
     p_gerar_saque_pix: tipo === "cashout" ? Boolean(gerar_saque_pix) : true,
     p_observacoes: String(observacoes ?? "").trim() || null,
     p_abater_fiado: tipo === "cashout" ? Boolean(abater_fiado) : true,
+    p_club_id: clubId,
   });
 
   if (error) {
@@ -367,45 +385,17 @@ export async function deleteTransactionAction(transactionId) {
     };
   }
 
-  const { data: tx, error: fetchError } = await supabase
-    .from("transactions")
-    .select("id, player_id")
-    .eq("id", transactionId)
-    .eq("club_id", clubId)
-    .single();
-
-  if (fetchError || !tx) {
-    return {
-      ok: false,
-      error: "Lançamento não encontrado ou já excluído.",
-    };
-  }
-
-  const { error: deleteError } = await supabase
-    .from("transactions")
-    .delete()
-    .eq("id", transactionId)
-    .eq("club_id", clubId);
-
-  if (deleteError) {
-    return {
-      ok: false,
-      error:
-        deleteError.message ||
-        "Não foi possível excluir o lançamento. Tente novamente.",
-    };
-  }
-
-  const { error: recalcError } = await supabase.rpc("recalcular_jogador", {
-    p_player_id: tx.player_id,
+  const { error } = await supabase.rpc("excluir_movimentacao", {
+    p_transaction_id: transactionId,
+    p_club_id: clubId,
   });
 
-  if (recalcError) {
+  if (error) {
     return {
       ok: false,
       error:
-        recalcError.message ||
-        "Lançamento removido, mas houve erro ao recalcular o saldo do jogador.",
+        error.message ||
+        "Não foi possível excluir o lançamento. Tente novamente.",
     };
   }
 

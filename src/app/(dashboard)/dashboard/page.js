@@ -1,12 +1,13 @@
 import { AlertCircle } from "lucide-react";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
-import { requireManager } from "@/lib/auth/require-manager";
+import { requireClubFeature } from "@/lib/auth/require-manager";
 import { getDashboardMetrics } from "@/lib/queries/dashboard";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const { profile, club, features, supabase } = await requireManager();
+  const { profile, club, features, supabase } =
+    await requireClubFeature("dashboard");
   const dashboardData = await getDashboardMetrics(supabase, club);
 
   if (!dashboardData.ok) {
@@ -41,6 +42,7 @@ export default async function DashboardPage() {
       pendingWithdrawals={dashboardData.pendingWithdrawals}
       pendingChipEntries={dashboardData.pendingChipEntries}
       debtors={dashboardData.debtors}
+      reconciliations={dashboardData.reconciliations}
       recentTransactions={dashboardData.recentTransactions}
       clubSettings={dashboardData.clubSettings}
       defaults={dashboardData.defaults}

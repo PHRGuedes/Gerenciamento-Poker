@@ -16,26 +16,26 @@ import {
 } from "lucide-react";
 import { logoutAction } from "@/actions/auth";
 import { selectActiveClubAction } from "@/actions/hub";
-import { getClubTheme } from "@/lib/clubs/theme";
+import { getClubTheme, getDefaultClubRoute } from "@/lib/clubs/theme";
 
 export const NAV_ITEMS = [
   {
     label: "Dashboard",
     href: "/dashboard",
     icon: LayoutDashboard,
-    featureKey: null,
+    featureKey: "dashboard",
   },
   {
     label: "Jogadores",
     href: "/jogadores",
     icon: Users,
-    featureKey: null,
+    featureKey: "jogadores",
   },
   {
     label: "Caixa e Fichas",
     href: "/movimentacoes",
     icon: ArrowLeftRight,
-    featureKey: null,
+    featureKey: "movimentacoes",
   },
   {
     label: "Mesas e Rake",
@@ -53,7 +53,7 @@ export const NAV_ITEMS = [
     label: "Configurações",
     href: "/configuracoes",
     icon: Settings,
-    featureKey: null,
+    featureKey: "configuracoes",
   },
 ];
 
@@ -87,6 +87,7 @@ export function Sidebar({
     : (ROLE_LABELS[profile?.role] ?? "Gestor");
   const theme = getClubTheme(club?.theme_color);
   const visibleItems = getVisibleNavItems(club?.features);
+  const homeHref = getDefaultClubRoute(club?.features);
 
   function handleClubSwitch(nextClubId) {
     if (!nextClubId || nextClubId === club?.id) return;
@@ -96,10 +97,10 @@ export function Sidebar({
   }
 
   return (
-    <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col border-r border-zinc-800 bg-zinc-900">
+    <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col border-r border-zinc-800 bg-zinc-900 print:hidden">
       <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 px-5">
         <Link
-          href="/dashboard"
+          href={homeHref}
           className="flex min-w-0 items-center gap-2.5 focus:outline-none"
         >
           <div

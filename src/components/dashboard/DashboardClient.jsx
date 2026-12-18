@@ -25,6 +25,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { confirmWithdrawalAction } from "@/actions/transactions";
+import { BankReconciliationCard } from "@/components/dashboard/BankReconciliationCard";
 import { PlayerFormModal } from "@/components/players/PlayerFormModal";
 import { CloseTableModal } from "@/components/tables/CloseTableModal";
 import { OpenTableModal } from "@/components/tables/OpenTableModal";
@@ -63,6 +64,7 @@ export function DashboardClient({
   pendingWithdrawals,
   pendingChipEntries,
   debtors,
+  reconciliations = [],
   recentTransactions,
   clubSettings,
   defaults,
@@ -71,6 +73,10 @@ export function DashboardClient({
 }) {
   const fiadoEnabled = features?.fiado !== false;
   const mesasEnabled = features?.mesas !== false;
+  const jogadoresEnabled = features?.jogadores !== false;
+  const movimentacoesEnabled = features?.movimentacoes !== false;
+  const conciliacaoEnabled = features?.conciliacao !== false;
+  const agingEnabled = features?.aging !== false;
   const router = useRouter();
   const toast = useToast();
 
@@ -203,13 +209,15 @@ export function DashboardClient({
             </div>
           </div>
 
-          <Link
-            href="/jogadores?filtro=fiado_aberto"
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-rose-400/50 bg-rose-900/70 px-3.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-800"
-          >
-            <span>Cobrar Devedores</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+          {jogadoresEnabled && (
+            <Link
+              href="/jogadores?filtro=fiado_aberto"
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-rose-400/50 bg-rose-900/70 px-3.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-800"
+            >
+              <span>Cobrar Devedores</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          )}
         </div>
       )}
 
@@ -236,19 +244,21 @@ export function DashboardClient({
           </p>
         </div>
 
-        {/* 3 Botões de atalho rápido */}
+        {/* Botões de atalho rápido */}
         <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => {
-              setTxModalKey((prev) => prev + 1);
-              setTxModalOpen(true);
-            }}
-          >
-            <Coins className="h-4 w-4" aria-hidden="true" />
-            <span>Lançar Fichas / Cash-out</span>
-          </Button>
+          {movimentacoesEnabled && (
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => {
+                setTxModalKey((prev) => prev + 1);
+                setTxModalOpen(true);
+              }}
+            >
+              <Coins className="h-4 w-4" aria-hidden="true" />
+              <span>Lançar Fichas / Cash-out</span>
+            </Button>
+          )}
 
           {mesasEnabled && (
             <Button
@@ -264,17 +274,19 @@ export function DashboardClient({
             </Button>
           )}
 
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() => {
-              setPlayerModalKey((prev) => prev + 1);
-              setPlayerModalOpen(true);
-            }}
-          >
-            <UserPlus className="h-4 w-4 text-zinc-300" aria-hidden="true" />
-            <span>Novo Jogador</span>
-          </Button>
+          {jogadoresEnabled && (
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setPlayerModalKey((prev) => prev + 1);
+                setPlayerModalOpen(true);
+              }}
+            >
+              <UserPlus className="h-4 w-4 text-zinc-300" aria-hidden="true" />
+              <span>Novo Jogador</span>
+            </Button>
+          )}
         </div>
       </header>
 
@@ -623,6 +635,15 @@ export function DashboardClient({
         </CardContent>
       </Card>
 
+      {/* Conciliação Bancária */}
+      {conciliacaoEnabled && (
+        <BankReconciliationCard
+          caixaTotalPix={metrics.caixaTotalPix}
+          reconciliations={reconciliations}
+          onSuccess={handleRefresh}
+        />
+      )}
+
       {/* Painel Operacional em 2 Colunas */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* COLUNA ESQUERDA: Mesas Abertas + Saques Aguardando Pix */}
@@ -841,8 +862,10 @@ export function DashboardClient({
                   <CardTitle>Devedores com Fiado em Aberto</CardTitle>
                 </div>
                 <Link
-                  href="/jogadores?filtro=fiado_aberto"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+                  href={jogadoresEnabled ? "/jogadores?filtro=fiado_aberto" : "/dashboard"}
+                  className={`inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300 ${
+                    jogadoresEnabled ? "" : "hidden"
+                  }`}
                 >
                   <span>Ver todos ({debtors.length})</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -873,9 +896,20 @@ export function DashboardClient({
                           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3"
                         >
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-zinc-100">
-                              {player.nick}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="truncate text-sm font-semibold text-zinc-100">
+                                {player.nick}
+                              </p>
+                              {agingEnabled && Number(player.debtAgeDays ?? 0) >= 7 && (
+                                <Badge
+                                  variant={
+                                    player.debtAgeDays >= 15 ? "danger" : "warning"
+                                  }
+                                >
+                                  Há {player.debtAgeDays}d
+                                </Badge>
+                              )}
+                            </div>
                             <p className="truncate text-xs text-zinc-400">
                               {player.nome}
                               {player.id_suprema && (
@@ -952,13 +986,15 @@ export function DashboardClient({
                 />
                 <CardTitle>Últimas Movimentações</CardTitle>
               </div>
-              <Link
-                href="/movimentacoes"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
-              >
-                <span>Livro-razão</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
+              {movimentacoesEnabled && (
+                <Link
+                  href="/movimentacoes"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+                >
+                  <span>Livro-razão</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              )}
             </CardHeader>
 
             <CardContent className="space-y-2">

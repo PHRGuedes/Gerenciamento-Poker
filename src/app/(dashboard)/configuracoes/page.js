@@ -1,12 +1,13 @@
 import { AlertCircle } from "lucide-react";
 import { ClubSettingsClient } from "@/components/settings/ClubSettingsClient";
 import { ClubTeamSection } from "@/components/settings/ClubTeamSection";
-import { requireManager } from "@/lib/auth/require-manager";
+import { requireClubFeature } from "@/lib/auth/require-manager";
 
 export const dynamic = "force-dynamic";
 
 export default async function ConfiguracoesPage() {
-  const { user, club, clubId, supabase } = await requireManager();
+  const { user, club, clubId, features, supabase } =
+    await requireClubFeature("configuracoes");
 
   if (!club) {
     return (
@@ -30,7 +31,7 @@ export default async function ConfiguracoesPage() {
     );
   }
 
-  const [managersResult, invitationsResult] = await Promise.all([
+  const [managersResult, invitationsResult, auditLogsResult] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, club_id, nome, nick, email, role, is_super_admin, ativo")
@@ -44,7 +45,26 @@ export default async function ConfiguracoesPage() {
       .eq("club_id", clubId)
       .is("accepted_at", null)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("club_audit_logs")
+      .select(
+        "id, entidade, registro_id, acao, resumo, dados_anteriores, dados_novos, performed_by, performed_at"
+      )
+      .eq("club_id", clubId)
+      .order("performed_at", { ascending: false })
+      .limit(100),
   ]);
+
+  const managers = managersResult.data ?? [];
+  const profilesMap = new Map(
+    managers.map((m) => [m.id, m.nick || m.nome])
+  );
+  const clubAuditLogs = (auditLogsResult.data ?? []).map((log) => ({
+    ...log,
+    performedByName: log.performed_by
+      ? (profilesMap.get(log.performed_by) ?? null)
+      : null,
+  }));
 
   return (
     <div className="space-y-8">
@@ -53,11 +73,13 @@ export default async function ConfiguracoesPage() {
           ...club,
           nome_clube: club.nome,
         }}
+        clubAuditLogs={clubAuditLogs}
+        auditoriaEnabled={features?.auditoria !== false}
       />
 
       <ClubTeamSection
         clubName={club.nome}
-        managers={managersResult.data ?? []}
+        managers={managers}
         invitations={invitationsResult.data ?? []}
         currentUserId={user.id}
       />

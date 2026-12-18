@@ -2,6 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { requireManager } from "@/lib/auth/require-manager";
+import {
+  parseCurrencyAmount,
+  parseLocaleNumber,
+  round2,
+} from "@/lib/utils/numbers";
 
 const ALLOWED_CATEGORIES = new Set([
   "diamantes_suprema",
@@ -12,30 +17,6 @@ const ALLOWED_CATEGORIES = new Set([
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
-function parsePositiveAmount(rawValue) {
-  if (rawValue === null || rawValue === undefined || rawValue === "") {
-    return NaN;
-  }
-
-  if (typeof rawValue === "number") {
-    return Math.round(rawValue * 100) / 100;
-  }
-
-  const text = String(rawValue).trim();
-  if (!text) return NaN;
-
-  let normalized = text.replace(/\s+/g, "");
-  if (normalized.includes(",") && normalized.includes(".")) {
-    normalized = normalized.replace(/\./g, "").replace(",", ".");
-  } else if (normalized.includes(",")) {
-    normalized = normalized.replace(",", ".");
-  }
-
-  const parsed = Number(normalized);
-  if (Number.isNaN(parsed)) return NaN;
-  return Math.round(parsed * 100) / 100;
-}
-
 export async function createExpenseAction(data) {
   const { user, clubId, supabase } = await requireManager();
 
@@ -45,7 +26,7 @@ export async function createExpenseAction(data) {
   const dataDespesa = String(data?.data_despesa ?? "").trim();
   const observacoes = String(data?.observacoes ?? "").trim();
   const paga = data?.paga === undefined ? false : Boolean(data.paga);
-  const valor = parsePositiveAmount(data?.valor);
+  const valor = parseCurrencyAmount(data?.valor);
 
   if (!descricao) {
     fieldErrors.descricao = "Informe a descrição da despesa.";
@@ -177,7 +158,7 @@ export async function createWithdrawalAction(data) {
   const dataRetirada = String(data?.data_retirada ?? "").trim();
   const observacoes = String(data?.observacoes ?? "").trim();
   const tipoRetirada = data?.tipo_retirada === "rake" ? "rake" : "socio";
-  const valor = parsePositiveAmount(data?.valor);
+  const valor = parseCurrencyAmount(data?.valor);
 
   if (!nomeSocio) {
     fieldErrors.nome_socio = "Informe o nome do sócio.";
@@ -260,5 +241,79 @@ export async function deleteWithdrawalAction(id) {
 
   return {
     ok: true,
+  };
+}
+
+export async function saveBankReconciliationAction(data) {
+  const { user, clubId, features, supabase } = await requireManager();
+
+  if (features?.conciliacao === false) {
+    return {
+      ok: false,
+      error: "A conciliação bancária está desativada para este clube.",
+    };
+  }
+
+  const saldoInformado = parseLocaleNumber(data?.saldo_banco_informado, {
+    round: true,
+  });
+  const observacoes = String(data?.observacoes ?? "").trim();
+
+  if (Number.isNaN(saldoInformado)) {
+    return {
+      ok: false,
+      error: "Informe o saldo real atual da conta Pix do clube.",
+    };
+  }
+
+  const { data: summary, error: summaryError } = await supabase.rpc(
+    "get_dashboard_summary",
+    { p_club_id: clubId }
+  );
+
+  if (summaryError) {
+    return {
+      ok: false,
+      error: "Não foi possível calcular o caixa do sistema para conciliar.",
+    };
+  }
+
+  const entradasPix = Number(summary?.entradas_pix ?? 0);
+  const saquesPagos = Number(summary?.saques_pagos ?? 0);
+  const totalDespesas = Number(summary?.total_despesas ?? 0);
+  const despesasPagas = Number(summary?.despesas_pagas ?? totalDespesas);
+  const totalRetiradas = Number(summary?.total_retiradas ?? 0);
+
+  const caixaCalculado = round2(
+    entradasPix - saquesPagos - despesasPagas - totalRetiradas
+  );
+  const diferenca = round2(saldoInformado - caixaCalculado);
+
+  const { data: created, error } = await supabase
+    .from("bank_reconciliations")
+    .insert({
+      club_id: clubId,
+      saldo_banco_informado: saldoInformado,
+      caixa_calculado: caixaCalculado,
+      diferenca,
+      observacoes: observacoes || null,
+      reconciled_by: user.id,
+    })
+    .select("*")
+    .single();
+
+  if (error) {
+    return {
+      ok: false,
+      error: "Não foi possível salvar a conciliação bancária.",
+    };
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/financeiro");
+
+  return {
+    ok: true,
+    data: created,
   };
 }

@@ -5,28 +5,6 @@ import { requireManager } from "@/lib/auth/require-manager";
 
 const ALLOWED_FUNCTIONS = new Set(["jogador", "gestor", "socio_gestor"]);
 
-function parseNumericValue(rawValue) {
-  if (rawValue === null || rawValue === undefined || rawValue === "") {
-    return 0;
-  }
-
-  if (typeof rawValue === "number") {
-    return rawValue;
-  }
-
-  const text = String(rawValue).trim();
-  if (!text) return 0;
-
-  let normalized = text.replace(/\s+/g, "");
-  if (normalized.includes(",") && normalized.includes(".")) {
-    normalized = normalized.replace(/\./g, "").replace(",", ".");
-  } else if (normalized.includes(",")) {
-    normalized = normalized.replace(",", ".");
-  }
-
-  return Number(normalized);
-}
-
 function validatePlayerData(data) {
   const fieldErrors = {};
 
@@ -36,7 +14,6 @@ function validatePlayerData(data) {
   const telefone = String(data?.telefone ?? "").trim();
   const funcao = String(data?.funcao ?? "jogador").trim();
   const observacoes = String(data?.observacoes ?? "").trim();
-  const parsedLimite = parseNumericValue(data?.limite_fiado);
 
   if (!nome) {
     fieldErrors.nome = "Informe o nome do jogador.";
@@ -44,11 +21,6 @@ function validatePlayerData(data) {
 
   if (!ALLOWED_FUNCTIONS.has(funcao)) {
     fieldErrors.funcao = "Selecione uma função válida.";
-  }
-
-  if (Number.isNaN(parsedLimite) || parsedLimite < 0) {
-    fieldErrors.limite_fiado =
-      "O limite de fiado deve ser um valor numérico maior ou igual a zero.";
   }
 
   if (Object.keys(fieldErrors).length > 0) {
@@ -69,7 +41,6 @@ function validatePlayerData(data) {
       id_suprema: idSuprema || null,
       telefone: telefone || null,
       funcao,
-      limite_fiado: Math.round(parsedLimite * 100) / 100,
       observacoes: observacoes || null,
     },
   };
@@ -152,7 +123,6 @@ export async function updatePlayerAction(id, data) {
       id_suprema: validation.payload.id_suprema,
       telefone: validation.payload.telefone,
       funcao: validation.payload.funcao,
-      limite_fiado: validation.payload.limite_fiado,
       observacoes: validation.payload.observacoes,
     })
     .eq("id", id)

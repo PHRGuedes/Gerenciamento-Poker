@@ -158,7 +158,6 @@ export function NewTransactionModal({
           pago: paymentMode === "pago",
           valor_pago: paymentMode === "parcial" ? numericValorPago : 0,
           observacoes,
-          forcar_limite: true,
         });
       } else {
         result = await registerCashoutOrPaymentAction({

@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { normalizeClubFeatures } from "@/lib/clubs/theme";
+import { getDefaultClubRoute, normalizeClubFeatures } from "@/lib/clubs/theme";
 import { createClient } from "@/lib/supabase/server";
 
 export const ACTIVE_CLUB_COOKIE = "clube_ph_active_club_id";
@@ -89,6 +89,14 @@ export const requireManager = cache(async function requireManager() {
     supabase,
   };
 });
+
+export async function requireClubFeature(featureKey) {
+  const context = await requireManager();
+  if (featureKey && context.features?.[featureKey] === false) {
+    redirect(getDefaultClubRoute(context.features));
+  }
+  return context;
+}
 
 export async function requireSuperAdmin() {
   const context = await requireManager();

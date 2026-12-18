@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Banknote,
   BookmarkPlus,
   CheckCircle2,
   Clock,
+  Download,
   History,
   Layers,
   Play,
@@ -15,6 +16,7 @@ import {
   Spade,
   Trash2,
 } from "lucide-react";
+import { exportClosedTablesCsvDataAction } from "@/actions/export";
 import { deleteWithdrawalAction } from "@/actions/finance";
 import { deleteTemplateAction } from "@/actions/tables";
 import { CloseTableModal } from "@/components/tables/CloseTableModal";
@@ -26,8 +28,10 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
+import { Pagination } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/ToastProvider";
+import { downloadCsv } from "@/lib/utils/export";
 import {
   formatCurrency,
   formatDate,
@@ -43,28 +47,27 @@ const PERIOD_OPTIONS = [
   { value: "mes_atual", label: "Este mês" },
 ];
 
-function getSaoPauloDateParts(dateInput) {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  return formatter.format(new Date(dateInput));
-}
-
 export function TablesClient({
   openTables,
   closedTables,
+  closedSummary = null,
+  closedPagination = null,
+  closedFilters = null,
   templates,
   rakeWithdrawals = [],
   managers = [],
+  features = null,
   todayIso,
   defaults,
   serverNowIso,
 }) {
+  const exportacaoEnabled = features?.exportacao !== false;
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const toast = useToast();
+  const [isPending, startTransition] = useTransition();
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   const [nowTimestamp, setNowTimestamp] = useState(() =>
     new Date(serverNowIso).getTime()
@@ -89,9 +92,16 @@ export function TablesClient({
   const [deletingRakeWithdrawal, setDeletingRakeWithdrawal] = useState(null);
   const [deletingRakeBusy, setDeletingRakeBusy] = useState(false);
 
-  // Filtros do histórico de mesas encerradas
-  const [modalityFilter, setModalityFilter] = useState("todas");
-  const [periodFilter, setPeriodFilter] = useState("todos");
+  const modalityFilter = closedFilters?.modalidade ?? "todas";
+  const periodFilter = closedFilters?.periodo ?? "todos";
+
+  const currentPage = closedPagination?.currentPage ?? 1;
+  const totalPages = closedPagination?.totalPages ?? 1;
+  const filteredClosedCount =
+    closedSummary?.filteredClosedCount ??
+    closedPagination?.totalCount ??
+    closedTables.length;
+  const pageSize = closedPagination?.pageSize ?? 30;
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -102,67 +112,41 @@ export function TablesClient({
   }, []);
 
   const modalityOptions = useMemo(() => {
-    const unique = Array.from(
-      new Set(closedTables.map((t) => t.modalidade).filter(Boolean))
-    ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const list =
+      closedSummary?.modalities?.length > 0
+        ? closedSummary.modalities
+        : Array.from(
+            new Set(closedTables.map((t) => t.modalidade).filter(Boolean))
+          ).sort((a, b) => a.localeCompare(b, "pt-BR"));
 
     return [
       { value: "todas", label: "Modalidade: Todas" },
-      ...unique.map((mod) => ({ value: mod, label: mod })),
+      ...list.map((mod) => ({ value: mod, label: mod })),
     ];
-  }, [closedTables]);
+  }, [closedSummary, closedTables]);
 
-  const filteredClosedTables = useMemo(() => {
-    const todaySp = getSaoPauloDateParts(nowTimestamp);
-    const currentMonthSp = todaySp.slice(0, 7);
+  const filteredRakeTotal = useMemo(() => {
+    if (closedSummary) {
+      return Number(closedSummary.filteredRakeTotal ?? 0);
+    }
+    return closedTables.reduce(
+      (sum, table) => sum + Number(table.rake_gerado ?? 0),
+      0
+    );
+  }, [closedSummary, closedTables]);
 
-    return closedTables.filter((table) => {
-      if (modalityFilter !== "todas" && table.modalidade !== modalityFilter) {
-        return false;
-      }
+  const totalClosedCount =
+    closedSummary?.totalClosedCount ?? closedTables.length;
 
-      if (periodFilter === "todos") return true;
-
-      const refDate = table.closed_at || table.opened_at;
-      const refTime = new Date(refDate).getTime();
-
-      if (periodFilter === "hoje") {
-        return getSaoPauloDateParts(refDate) === todaySp;
-      }
-
-      if (periodFilter === "7d") {
-        return nowTimestamp - refTime <= 7 * 24 * 60 * 60 * 1000;
-      }
-
-      if (periodFilter === "30d") {
-        return nowTimestamp - refTime <= 30 * 24 * 60 * 60 * 1000;
-      }
-
-      if (periodFilter === "mes_atual") {
-        return getSaoPauloDateParts(refDate).slice(0, 7) === currentMonthSp;
-      }
-
-      return true;
-    });
-  }, [closedTables, modalityFilter, periodFilter, nowTimestamp]);
-
-  const filteredRakeTotal = useMemo(
-    () =>
-      filteredClosedTables.reduce(
-        (sum, table) => sum + Number(table.rake_gerado ?? 0),
-        0
-      ),
-    [filteredClosedTables]
-  );
-
-  const totalHistoricRake = useMemo(
-    () =>
-      closedTables.reduce(
-        (sum, table) => sum + Number(table.rake_gerado ?? 0),
-        0
-      ),
-    [closedTables]
-  );
+  const totalHistoricRake = useMemo(() => {
+    if (closedSummary) {
+      return Number(closedSummary.totalHistoricRake ?? 0);
+    }
+    return closedTables.reduce(
+      (sum, table) => sum + Number(table.rake_gerado ?? 0),
+      0
+    );
+  }, [closedSummary, closedTables]);
 
   const totalRakeSacado = useMemo(
     () =>
@@ -174,6 +158,108 @@ export function TablesClient({
     () => Math.round((totalHistoricRake - totalRakeSacado) * 100) / 100,
     [totalHistoricRake, totalRakeSacado]
   );
+
+  function updateHistoryQuery(updates, { resetPage = true } = {}) {
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
+
+    Object.entries(updates).forEach(([key, value]) => {
+      if (
+        value === undefined ||
+        value === null ||
+        value === "" ||
+        value === "todas" ||
+        value === "todos"
+      ) {
+        params.delete(key);
+      } else {
+        params.set(key, String(value));
+      }
+    });
+
+    if (resetPage) {
+      params.delete("pagina");
+    } else if (Number(params.get("pagina") ?? 1) <= 1) {
+      params.delete("pagina");
+    }
+
+    const queryString = params.toString();
+    const targetUrl = queryString ? `${pathname}?${queryString}` : pathname;
+
+    startTransition(() => {
+      router.replace(targetUrl, { scroll: false });
+    });
+  }
+
+  function clearHistoryFilters() {
+    updateHistoryQuery({
+      modalidade: null,
+      periodo: null,
+    });
+  }
+
+  function handleHistoryPageChange(nextPage) {
+    if (nextPage < 1 || nextPage > totalPages || nextPage === currentPage) {
+      return;
+    }
+    updateHistoryQuery({ pagina: nextPage }, { resetPage: false });
+  }
+
+  async function handleExportClosedTablesCsv() {
+    setExportingCsv(true);
+    try {
+      const result = await exportClosedTablesCsvDataAction({
+        modalidade: modalityFilter,
+        periodo: periodFilter,
+      });
+
+      if (!result?.ok) {
+        toast.error(result?.error || "Não foi possível exportar o CSV.");
+        return;
+      }
+
+      const list = result.data ?? [];
+      if (list.length === 0) {
+        toast.info("Não há mesas encerradas no filtro atual para exportar.");
+        return;
+      }
+
+      const headers = [
+        "Mesa",
+        "Modalidade",
+        "Tipo de Jogo",
+        "Blinds / Buy-in",
+        "Cucurucho (R$)",
+        "Rake (%)",
+        "Rake Gerado (R$)",
+        "Abertura",
+        "Fechamento",
+        "Duração",
+        "Abriu",
+        "Fechou",
+        "Obs. Fechamento",
+      ];
+      const rows = list.map((table) => [
+        table.nome_mesa || "",
+        table.modalidade || "",
+        table.tipo_jogo || "",
+        table.blinds_ou_buyin || "",
+        Number(table.cucurucho_valor ?? 0).toFixed(2).replace(".", ","),
+        Number(table.rake_percent ?? 0).toFixed(2).replace(".", ","),
+        Number(table.rake_gerado ?? 0).toFixed(2).replace(".", ","),
+        formatDateTime(table.opened_at),
+        formatDateTime(table.closed_at),
+        formatDuration(table.opened_at, table.closed_at),
+        table.openedByName || "",
+        table.closedByName || "",
+        table.observacoes_fechamento || "",
+      ]);
+
+      downloadCsv("mesas-encerradas.csv", headers, rows);
+      toast.success(`CSV exportado (${list.length} mesas)!`);
+    } finally {
+      setExportingCsv(false);
+    }
+  }
 
   function handleOpenNewTable(template = null) {
     setSelectedTemplate(template);
@@ -324,7 +410,7 @@ export function TablesClient({
         <Card>
           <CardContent className="p-4">
             <p className="text-xs font-medium text-zinc-400">
-              Rake Total Apurado ({closedTables.length} mesas)
+              Rake Total Apurado ({totalClosedCount} mesas)
             </p>
             <p className="money mt-1 text-2xl font-bold text-emerald-400">
               {formatCurrency(totalHistoricRake)}
@@ -619,7 +705,9 @@ export function TablesClient({
               aria-label="Filtrar histórico por modalidade"
               options={modalityOptions}
               value={modalityFilter}
-              onChange={(event) => setModalityFilter(event.target.value)}
+              onChange={(event) =>
+                updateHistoryQuery({ modalidade: event.target.value })
+              }
               className="sm:w-48"
             />
 
@@ -627,19 +715,26 @@ export function TablesClient({
               aria-label="Filtrar histórico por período"
               options={PERIOD_OPTIONS}
               value={periodFilter}
-              onChange={(event) => setPeriodFilter(event.target.value)}
+              onChange={(event) =>
+                updateHistoryQuery({ periodo: event.target.value })
+              }
               className="sm:w-48"
             />
 
-            {hasHistoryFilters && (
+            {exportacaoEnabled && (
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
-                onClick={() => {
-                  setModalityFilter("todas");
-                  setPeriodFilter("todos");
-                }}
+                loading={exportingCsv}
+                onClick={handleExportClosedTablesCsv}
               >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Exportar CSV</span>
+              </Button>
+            )}
+
+            {hasHistoryFilters && (
+              <Button variant="ghost" size="sm" onClick={clearHistoryFilters}>
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Limpar</span>
               </Button>
@@ -651,9 +746,9 @@ export function TablesClient({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/5 px-5 py-3.5">
           <div className="text-sm text-zinc-300">
             <span className="font-semibold text-zinc-100">
-              {filteredClosedTables.length}
+              {filteredClosedCount}
             </span>{" "}
-            mesa(s) encerrada(s) exibida(s)
+            mesa(s) encerrada(s) encontrada(s)
             {hasHistoryFilters ? " no filtro atual" : ""}
           </div>
 
@@ -667,7 +762,7 @@ export function TablesClient({
           </div>
         </div>
 
-        {filteredClosedTables.length === 0 ? (
+        {closedTables.length === 0 ? (
           <EmptyState
             icon={History}
             title={
@@ -685,10 +780,7 @@ export function TablesClient({
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => {
-                    setModalityFilter("todas");
-                    setPeriodFilter("todos");
-                  }}
+                  onClick={clearHistoryFilters}
                 >
                   Limpar filtros
                 </Button>
@@ -696,10 +788,10 @@ export function TablesClient({
             }
           />
         ) : (
-          <>
+          <div className={`space-y-4 transition-opacity ${isPending ? "opacity-60" : ""}`}>
             {/* Cards mobile (< md) */}
             <div className="grid grid-cols-1 gap-3 md:hidden">
-              {filteredClosedTables.map((table) => (
+              {closedTables.map((table) => (
                 <article
                   key={table.id}
                   className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
@@ -768,7 +860,7 @@ export function TablesClient({
                   </thead>
 
                   <tbody className="divide-y divide-zinc-800/80">
-                    {filteredClosedTables.map((table) => (
+                    {closedTables.map((table) => (
                       <tr
                         key={table.id}
                         className="transition hover:bg-zinc-800/35"
@@ -833,7 +925,16 @@ export function TablesClient({
                 </table>
               </div>
             </div>
-          </>
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalCount={filteredClosedCount}
+              pageSize={pageSize}
+              itemLabel="mesas encerradas"
+              isPending={isPending}
+              onPageChange={handleHistoryPageChange}
+            />
+          </div>
         )}
       </section>
 

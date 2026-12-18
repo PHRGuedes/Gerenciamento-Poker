@@ -6,9 +6,12 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Download,
   HandCoins,
+  History,
   Info,
   Plus,
+  Printer,
   Receipt,
   Trash2,
   TrendingUp,
@@ -19,6 +22,7 @@ import {
   deleteWithdrawalAction,
   toggleExpensePaidAction,
 } from "@/actions/finance";
+import { ClubAuditModal } from "@/components/audit/ClubAuditModal";
 import { ExpenseFormModal } from "@/components/finance/ExpenseFormModal";
 import { WithdrawalFormModal } from "@/components/finance/WithdrawalFormModal";
 import { Badge } from "@/components/ui/Badge";
@@ -27,6 +31,7 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/ToastProvider";
+import { downloadCsv } from "@/lib/utils/export";
 import { formatCurrency, formatDate } from "@/lib/utils/formatters";
 
 const PERIOD_TABS = [
@@ -53,8 +58,12 @@ export function FinanceClient({
   expenses,
   withdrawals,
   managers,
+  clubAuditLogs = [],
+  features = null,
   clubSettings,
 }) {
+  const exportacaoEnabled = features?.exportacao !== false;
+  const auditoriaEnabled = features?.auditoria !== false;
   const router = useRouter();
   const toast = useToast();
 
@@ -70,6 +79,7 @@ export function FinanceClient({
   const [deletingItem, setDeletingItem] = useState(null); // { type: 'expense' | 'withdrawal', item }
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [togglingExpenseId, setTogglingExpenseId] = useState(null);
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
 
   const totalDespesas = useMemo(
     () => expenses.reduce((sum, item) => sum + Number(item.valor ?? 0), 0),
@@ -230,6 +240,53 @@ export function FinanceClient({
     }
   }
 
+  function handleExportFinanceCsv() {
+    const periodoLabel =
+      period === "tudo"
+        ? "Todo o histórico"
+        : `${formatDate(dataInicio)} a ${formatDate(dataFim)}`;
+    const fmt = (val) => Number(val ?? 0).toFixed(2).replace(".", ",");
+
+    const headers = [
+      "Seção",
+      "Data",
+      "Descrição / Sócio",
+      "Categoria / Tipo",
+      "Status",
+      "Valor (R$)",
+      "Observações",
+    ];
+
+    const rows = [
+      ["RESUMO", periodoLabel, "Rake Bruto", `${closedTablesCount} mesas`, "—", fmt(rakeBruto), ""],
+      ["RESUMO", periodoLabel, "Total Despesas", `${expenses.length} itens`, `A pagar: R$ ${fmt(despesasPendentes)}`, fmt(totalDespesas), ""],
+      ["RESUMO", periodoLabel, "Caixa Clube (Rake)", "Rake - Despesas", "—", fmt(lucroLiquido), ""],
+      ["RESUMO", periodoLabel, "Total Retirado Sócios", `${withdrawals.length} retiradas`, "—", fmt(totalRetirado), ""],
+      ["RESUMO", periodoLabel, "Saldo Pós-Retiradas", "Caixa Clube líquido", "—", fmt(lucroRetido), ""],
+      ...expenses.map((e) => [
+        "DESPESA",
+        formatDate(e.data_despesa),
+        e.descricao,
+        EXPENSE_CATEGORIES[e.categoria]?.label ?? e.categoria,
+        e.paga === false ? "A Pagar" : "Paga",
+        fmt(e.valor),
+        e.observacoes || "",
+      ]),
+      ...withdrawals.map((w) => [
+        "RETIRADA",
+        formatDate(w.data_retirada),
+        w.nome_socio,
+        w.tipo_retirada === "rake" ? "Saque de Rake" : "Retirada Sócio",
+        "Registrada",
+        fmt(w.valor),
+        w.observacoes || "",
+      ]),
+    ];
+
+    downloadCsv(`financeiro-${period}.csv`, headers, rows);
+    toast.success("Relatório financeiro exportado em CSV!");
+  }
+
   return (
     <div className="space-y-8">
       {/* Cabeçalho e Filtros de Período */}
@@ -237,7 +294,7 @@ export function FinanceClient({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-zinc-100">
-              Financeiro
+              Financeiro{clubSettings?.nome ? ` — ${clubSettings.nome}` : ""}
             </h1>
             <p className="mt-1 text-sm text-zinc-400">
               Apuração de rake bruto, despesas operacionais, lucro líquido e
@@ -245,7 +302,40 @@ export function FinanceClient({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            {exportacaoEnabled && (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleExportFinanceCsv}
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>Exportar CSV</span>
+                </Button>
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => window.print()}
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  <span>Imprimir / PDF</span>
+                </Button>
+              </>
+            )}
+
+            {auditoriaEnabled && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setAuditModalOpen(true)}
+              >
+                <History className="h-4 w-4" aria-hidden="true" />
+                <span>Auditoria ({clubAuditLogs.length})</span>
+              </Button>
+            )}
+
             <Button
               variant="secondary"
               size="md"
@@ -276,7 +366,7 @@ export function FinanceClient({
 
         {/* Barra de período via searchParams */}
         <div className="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
             <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
               <Calendar className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
               <span>Período:</span>
@@ -284,30 +374,8 @@ export function FinanceClient({
 
             {PERIOD_TABS.map((tab) => {
               const active = period === tab.key;
-              async function handleToggleExpensePaid(expense) {
-    const nextPaid = expense.paga === false;
-    setTogglingExpenseId(expense.id);
-    try {
-      const result = await toggleExpensePaidAction(expense.id, nextPaid);
-      if (!result?.ok) {
-        toast.error(
-          result?.error || "Não foi possível atualizar o status da despesa."
-        );
-        return;
-      }
 
-      toast.success(
-        nextPaid
-          ? `Despesa "${expense.descricao}" marcada como PAGA (saiu do caixa).`
-          : `Despesa "${expense.descricao}" marcada como A PAGAR.`
-      );
-      router.refresh();
-    } finally {
-      setTogglingExpenseId(null);
-    }
-  }
-
-  return (
+              return (
                 <button
                   key={tab.key}
                   type="button"
@@ -949,6 +1017,12 @@ export function FinanceClient({
       </section>
 
       {/* Modais */}
+      <ClubAuditModal
+        isOpen={auditModalOpen}
+        onClose={() => setAuditModalOpen(false)}
+        logs={clubAuditLogs}
+      />
+
       <ExpenseFormModal
         key={expenseModalKey}
         isOpen={expenseModalOpen}

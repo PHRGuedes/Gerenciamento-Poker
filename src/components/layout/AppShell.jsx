@@ -21,7 +21,7 @@ export function AppShell({
         allClubs={allClubs}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64 print:pl-0">
         <MobileHeader
           profile={profile}
           userEmail={userEmail}

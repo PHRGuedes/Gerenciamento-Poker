@@ -2,28 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireManager } from "@/lib/auth/require-manager";
-
-function parseDecimalInput(rawValue) {
-  if (rawValue === null || rawValue === undefined || rawValue === "") {
-    return NaN;
-  }
-
-  if (typeof rawValue === "number") {
-    return rawValue;
-  }
-
-  const text = String(rawValue).trim();
-  if (!text) return NaN;
-
-  let normalized = text.replace(/\s+/g, "");
-  if (normalized.includes(",") && normalized.includes(".")) {
-    normalized = normalized.replace(/\./g, "").replace(",", ".");
-  } else if (normalized.includes(",")) {
-    normalized = normalized.replace(",", ".");
-  }
-
-  return Number(normalized);
-}
+import { parseLocaleNumber } from "@/lib/utils/numbers";
 
 function validateTableSpecs(data) {
   const fieldErrors = {};
@@ -31,8 +10,8 @@ function validateTableSpecs(data) {
   const modalidade = String(data?.modalidade ?? "").trim();
   const tipoJogo = String(data?.tipo_jogo ?? "").trim();
   const blindsOuBuyin = String(data?.blinds_ou_buyin ?? "").trim();
-  const cucurucho = parseDecimalInput(data?.cucurucho_valor);
-  const rakePercent = parseDecimalInput(data?.rake_percent);
+  const cucurucho = parseLocaleNumber(data?.cucurucho_valor);
+  const rakePercent = parseLocaleNumber(data?.rake_percent);
 
   if (!modalidade) {
     fieldErrors.modalidade = "Informe a modalidade (ex.: Texas Hold'em, Omaha).";
@@ -262,7 +241,7 @@ export async function closeTableAction({
     };
   }
 
-  const parsedRake = parseDecimalInput(rake_gerado);
+  const parsedRake = parseLocaleNumber(rake_gerado);
   if (Number.isNaN(parsedRake) || parsedRake < 0) {
     return {
       ok: false,

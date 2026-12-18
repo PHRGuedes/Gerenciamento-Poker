@@ -1,20 +1,11 @@
-import { redirect } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import { FinanceClient } from "@/components/finance/FinanceClient";
-import { requireManager } from "@/lib/auth/require-manager";
+import { requireClubFeature } from "@/lib/auth/require-manager";
+import { toSaoPauloDateIso } from "@/lib/utils/formatters";
 
 export const dynamic = "force-dynamic";
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-
-function getTodaySaoPauloIso() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
 
 function getMondayOfWeekIso(dateIso) {
   const ref = new Date(`${dateIso}T12:00:00Z`);
@@ -25,7 +16,7 @@ function getMondayOfWeekIso(dateIso) {
 }
 
 function resolveDateRange(rawParams) {
-  const todayIso = getTodaySaoPauloIso();
+  const todayIso = toSaoPauloDateIso(new Date());
   const rawPeriod = String(rawParams?.periodo ?? "mes");
   const period = ["semana", "mes", "tudo", "custom"].includes(rawPeriod)
     ? rawPeriod
@@ -66,11 +57,8 @@ function resolveDateRange(rawParams) {
 }
 
 export default async function FinanceiroPage({ searchParams }) {
-  const { club, clubId, features, supabase } = await requireManager();
-
-  if (features?.financeiro === false) {
-    redirect("/dashboard");
-  }
+  const { club, clubId, features, supabase } =
+    await requireClubFeature("financeiro");
 
   const resolvedParams = await searchParams;
   const { period, todayIso, dataInicio, dataFim } =
@@ -119,6 +107,7 @@ export default async function FinanceiroPage({ searchParams }) {
     expensesResult,
     withdrawalsResult,
     profilesResult,
+    auditLogsResult,
   ] = await Promise.all([
     tablesQuery,
     expensesQuery,
@@ -126,9 +115,16 @@ export default async function FinanceiroPage({ searchParams }) {
     supabase
       .from("profiles")
       .select("id, nome, nick, role, ativo")
-      .eq("ativo", true)
       .or(`club_id.eq.${clubId},is_super_admin.eq.true`)
       .order("nome", { ascending: true }),
+    supabase
+      .from("club_audit_logs")
+      .select(
+        "id, entidade, registro_id, acao, resumo, dados_anteriores, dados_novos, performed_by, performed_at"
+      )
+      .eq("club_id", clubId)
+      .order("performed_at", { ascending: false })
+      .limit(100),
   ]);
 
   if (
@@ -158,6 +154,7 @@ export default async function FinanceiroPage({ searchParams }) {
   }
 
   const profiles = profilesResult.data ?? [];
+  const activeManagers = profiles.filter((p) => p.ativo);
   const profilesMap = new Map(
     profiles.map((p) => [p.id, p.nick || p.nome])
   );
@@ -182,6 +179,13 @@ export default async function FinanceiroPage({ searchParams }) {
       : null,
   }));
 
+  const clubAuditLogs = (auditLogsResult.data ?? []).map((log) => ({
+    ...log,
+    performedByName: log.performed_by
+      ? (profilesMap.get(log.performed_by) ?? null)
+      : null,
+  }));
+
   return (
     <FinanceClient
       key={`${period}-${dataInicio ?? "all"}-${dataFim ?? "all"}`}
@@ -193,11 +197,14 @@ export default async function FinanceiroPage({ searchParams }) {
       closedTablesCount={closedTables.length}
       expenses={expenses}
       withdrawals={withdrawals}
-      managers={profiles}
+      managers={activeManagers}
+      clubAuditLogs={clubAuditLogs}
+      features={features}
       clubSettings={
         club
           ? {
               id: club.id,
+              nome: club.nome,
               divisao_socios_definida: club.divisao_socios_definida,
               divisao_socios_json: club.divisao_socios_json,
             }

@@ -7,7 +7,7 @@ import { Building2, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import { logoutAction } from "@/actions/auth";
 import { selectActiveClubAction } from "@/actions/hub";
 import { getVisibleNavItems, isRouteActive } from "@/components/layout/Sidebar";
-import { getClubTheme } from "@/lib/clubs/theme";
+import { getClubTheme, getDefaultClubRoute } from "@/lib/clubs/theme";
 
 const ROLE_LABELS = {
   gestor: "Gestor Principal",
@@ -29,6 +29,7 @@ export function MobileHeader({
     : (ROLE_LABELS[profile?.role] ?? "Gestor");
   const theme = getClubTheme(club?.theme_color);
   const visibleItems = getVisibleNavItems(club?.features);
+  const homeHref = getDefaultClubRoute(club?.features);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -59,7 +60,7 @@ export function MobileHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900/95 px-4 lg:hidden">
+      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900/95 px-4 lg:hidden print:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
@@ -72,7 +73,7 @@ export function MobileHeader({
           </button>
 
           <Link
-            href="/dashboard"
+            href={homeHref}
             className="flex min-w-0 items-center gap-2 focus:outline-none"
           >
             <span className="truncate text-sm font-bold tracking-tight text-zinc-100">

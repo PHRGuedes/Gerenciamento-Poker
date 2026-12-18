@@ -27,10 +27,6 @@ export function PlayerFormModal({ isOpen, onClose, player, onSuccess }) {
     id_suprema: player?.id_suprema ?? "",
     telefone: player?.telefone ?? "",
     funcao: player?.funcao ?? "jogador",
-    limite_fiado:
-      player?.limite_fiado !== undefined && player?.limite_fiado !== null
-        ? String(Number(player.limite_fiado))
-        : "0",
     observacoes: player?.observacoes ?? "",
   });
 

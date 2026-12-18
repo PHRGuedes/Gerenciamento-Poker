@@ -1,40 +1,98 @@
-import { redirect } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import { TablesClient } from "@/components/tables/TablesClient";
-import { requireManager } from "@/lib/auth/require-manager";
+import { requireClubFeature } from "@/lib/auth/require-manager";
+import {
+  buildSaoPauloDateFilterBounds,
+  saoPauloDateBoundsToTimestampRange,
+  toSaoPauloDateIso,
+} from "@/lib/utils/formatters";
 
 export const dynamic = "force-dynamic";
 
-function getTodaySaoPauloIso() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+const PAGE_SIZE = 30;
+
+const TABLE_SELECT =
+  "id, template_id, nome_mesa, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, status, rake_gerado, observacoes_abertura, observacoes_fechamento, opened_by, closed_by, opened_at, closed_at";
+
+const ALLOWED_PERIODS = new Set(["todos", "hoje", "7d", "30d", "mes_atual"]);
+
+function parseTableHistoryParams(rawParams) {
+  const rawModalidade = String(rawParams?.modalidade ?? "todas").trim();
+  const modalidade = rawModalidade || "todas";
+
+  const rawPeriodo = String(rawParams?.periodo ?? "todos").trim();
+  const periodo = ALLOWED_PERIODS.has(rawPeriodo) ? rawPeriodo : "todos";
+
+  const parsedPage = Number.parseInt(String(rawParams?.pagina ?? "1"), 10);
+  const pagina = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+
+  return { modalidade, periodo, pagina };
 }
 
-export default async function MesasPage() {
-  const { club, clubId, features, supabase } = await requireManager();
+function buildClosedTablesQuery(supabase, clubId, modalidade, startIso, endIso) {
+  let query = supabase
+    .from("poker_tables")
+    .select(TABLE_SELECT, { count: "exact" })
+    .eq("club_id", clubId)
+    .eq("status", "encerrada");
 
-  if (features?.mesas === false) {
-    redirect("/dashboard");
+  if (modalidade !== "todas") {
+    query = query.eq("modalidade", modalidade);
+  }
+  if (startIso) {
+    query = query.gte("closed_at", startIso);
+  }
+  if (endIso) {
+    query = query.lte("closed_at", endIso);
   }
 
+  return query
+    .order("closed_at", { ascending: false, nullsFirst: false })
+    .order("opened_at", { ascending: false });
+}
+
+export default async function MesasPage({ searchParams }) {
+  const { club, clubId, features, supabase } =
+    await requireClubFeature("mesas");
+
+  const resolvedParams = await searchParams;
+  const filters = parseTableHistoryParams(resolvedParams);
+  const dateBounds =
+    filters.periodo === "todos"
+      ? null
+      : buildSaoPauloDateFilterBounds(filters.periodo);
+  const { startIso, endIso } = saoPauloDateBoundsToTimestampRange(dateBounds);
+
+  const from = (filters.pagina - 1) * PAGE_SIZE;
+  const to = from + PAGE_SIZE - 1;
+
   const [
-    tablesResult,
+    openTablesResult,
+    closedTablesResult,
+    tablesSummaryResult,
     templatesResult,
     profilesResult,
     rakeWithdrawalsResult,
   ] = await Promise.all([
     supabase
       .from("poker_tables")
-      .select(
-        "id, template_id, nome_mesa, modalidade, tipo_jogo, blinds_ou_buyin, cucurucho_valor, rake_percent, status, rake_gerado, observacoes_abertura, observacoes_fechamento, opened_by, closed_by, opened_at, closed_at"
-      )
+      .select(TABLE_SELECT)
       .eq("club_id", clubId)
-      .order("opened_at", { ascending: false })
-      .limit(300),
+      .eq("status", "aberta")
+      .order("opened_at", { ascending: false }),
+    buildClosedTablesQuery(
+      supabase,
+      clubId,
+      filters.modalidade,
+      startIso,
+      endIso
+    ).range(from, to),
+    supabase.rpc("get_tables_summary", {
+      p_club_id: clubId,
+      p_modalidade: filters.modalidade === "todas" ? null : filters.modalidade,
+      p_start_at: startIso,
+      p_end_at: endIso,
+    }),
     supabase
       .from("table_templates")
       .select(
@@ -58,7 +116,34 @@ export default async function MesasPage() {
       .order("created_at", { ascending: false }),
   ]);
 
-  if (tablesResult.error || templatesResult.error) {
+  let finalClosedResult = closedTablesResult;
+  const filteredTotalCount = Number(closedTablesResult.count ?? 0);
+  const totalPages = Math.max(1, Math.ceil(filteredTotalCount / PAGE_SIZE));
+  let currentPage = filters.pagina;
+
+  if (
+    !closedTablesResult.error &&
+    filteredTotalCount > 0 &&
+    currentPage > totalPages
+  ) {
+    currentPage = totalPages;
+    const clampedFrom = (currentPage - 1) * PAGE_SIZE;
+    const clampedTo = clampedFrom + PAGE_SIZE - 1;
+    finalClosedResult = await buildClosedTablesQuery(
+      supabase,
+      clubId,
+      filters.modalidade,
+      startIso,
+      endIso
+    ).range(clampedFrom, clampedTo);
+  }
+
+  if (
+    openTablesResult.error ||
+    finalClosedResult.error ||
+    tablesSummaryResult.error ||
+    templatesResult.error
+  ) {
     return (
       <div
         role="alert"
@@ -84,24 +169,31 @@ export default async function MesasPage() {
     (profilesResult.data ?? []).map((p) => [p.id, p.nick || p.nome])
   );
 
-  const enrichedTables = (tablesResult.data ?? []).map((table) => ({
-    ...table,
-    openedByName: table.opened_by
-      ? (profilesMap.get(table.opened_by) ?? null)
-      : null,
-    closedByName: table.closed_by
-      ? (profilesMap.get(table.closed_by) ?? null)
-      : null,
-  }));
+  function enrichTable(table) {
+    return {
+      ...table,
+      openedByName: table.opened_by
+        ? (profilesMap.get(table.opened_by) ?? null)
+        : null,
+      closedByName: table.closed_by
+        ? (profilesMap.get(table.closed_by) ?? null)
+        : null,
+    };
+  }
 
-  const openTables = enrichedTables.filter((t) => t.status === "aberta");
-  const closedTables = enrichedTables
-    .filter((t) => t.status === "encerrada")
-    .sort(
-      (a, b) =>
-        new Date(b.closed_at || b.opened_at) -
-        new Date(a.closed_at || a.opened_at)
-    );
+  const openTables = (openTablesResult.data ?? []).map(enrichTable);
+  const closedTables = (finalClosedResult.data ?? []).map(enrichTable);
+
+  const summary = tablesSummaryResult.data ?? {};
+  const closedSummary = {
+    totalClosedCount: Number(summary.total_closed_count ?? 0),
+    totalHistoricRake: Number(summary.total_historic_rake ?? 0),
+    filteredClosedCount: Number(
+      summary.filtered_closed_count ?? filteredTotalCount
+    ),
+    filteredRakeTotal: Number(summary.filtered_rake_total ?? 0),
+    modalities: Array.isArray(summary.modalities) ? summary.modalities : [],
+  };
 
   const activeManagers = (profilesResult.data ?? []).filter((p) => p.ativo);
 
@@ -121,10 +213,22 @@ export default async function MesasPage() {
     <TablesClient
       openTables={openTables}
       closedTables={closedTables}
+      closedSummary={closedSummary}
+      closedPagination={{
+        currentPage,
+        totalPages,
+        totalCount: filteredTotalCount,
+        pageSize: PAGE_SIZE,
+      }}
+      closedFilters={{
+        modalidade: filters.modalidade,
+        periodo: filters.periodo,
+      }}
       templates={templatesResult.data ?? []}
       rakeWithdrawals={rakeWithdrawals}
       managers={activeManagers}
-      todayIso={getTodaySaoPauloIso()}
+      features={features}
+      todayIso={toSaoPauloDateIso(new Date())}
       defaults={defaults}
       serverNowIso={new Date().toISOString()}
     />

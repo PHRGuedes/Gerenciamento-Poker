@@ -1,14 +1,17 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   BookOpen,
   CalendarDays,
+  Download,
   History,
   Pencil,
   RotateCcw,
   Trash2,
 } from "lucide-react";
+import { exportTransactionsCsvDataAction } from "@/actions/export";
 import { deleteTransactionAction } from "@/actions/transactions";
 import { EditTransactionModal } from "@/components/transactions/EditTransactionModal";
 import { Badge } from "@/components/ui/Badge";
@@ -16,14 +19,14 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { Pagination } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/ToastProvider";
+import { downloadCsv } from "@/lib/utils/export";
 import {
   DATE_FILTER_OPTIONS,
-  buildSaoPauloDateFilterBounds,
   formatCurrency,
   formatDateTime,
-  matchesSaoPauloDateBounds,
   toSaoPauloDateIso,
 } from "@/lib/utils/formatters";
 
@@ -48,29 +51,43 @@ const WITHDRAWAL_META = {
   nao_aplicavel: { label: "—", variant: "neutral" },
 };
 
-const PAGE_SIZE = 50;
+const DEFAULT_PAGE_SIZE = 50;
 
 export function TransactionsTable({
   transactions,
   players,
   auditLogs = [],
+  pagination = null,
+  filters = null,
+  exportacaoEnabled = true,
+  auditoriaEnabled = true,
   onActionSuccess,
 }) {
   const toast = useToast();
-  const [playerFilter, setPlayerFilter] = useState("todos");
-  const [typeFilter, setTypeFilter] = useState("todos");
-  const [paymentFilter, setPaymentFilter] = useState("todos");
-  const [withdrawalFilter, setWithdrawalFilter] = useState("todos");
-  const [dateFilter, setDateFilter] = useState("todas");
-  const [customStartDate, setCustomStartDate] = useState("");
-  const [customEndDate, setCustomEndDate] = useState("");
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [isPending, startTransition] = useTransition();
+
+  const playerFilter = filters?.jogador ?? "todos";
+  const typeFilter = filters?.tipo ?? "todos";
+  const paymentFilter = filters?.pagamento ?? "todos";
+  const withdrawalFilter = filters?.saque ?? "todos";
+  const dateFilter = filters?.periodo ?? "todas";
+  const customStartDate = filters?.data_inicio ?? "";
+  const customEndDate = filters?.data_fim ?? "";
+
+  const currentPage = pagination?.currentPage ?? 1;
+  const totalPages = pagination?.totalPages ?? 1;
+  const totalCount = pagination?.totalCount ?? transactions.length;
+  const pageSize = pagination?.pageSize ?? DEFAULT_PAGE_SIZE;
 
   const [editingTx, setEditingTx] = useState(null);
   const [editModalKey, setEditModalKey] = useState(0);
   const [deletingTx, setDeletingTx] = useState(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
   const deleteLock = useRef(false);
 
   const hasFilters =
@@ -80,48 +97,6 @@ export function TransactionsTable({
     withdrawalFilter !== "todos" ||
     dateFilter !== "todas";
 
-  const filteredTransactions = useMemo(() => {
-    const dateBounds = buildSaoPauloDateFilterBounds(
-      dateFilter,
-      customStartDate,
-      customEndDate
-    );
-
-    return transactions.filter((tx) => {
-      if (playerFilter !== "todos" && tx.player_id !== playerFilter) {
-        return false;
-      }
-      if (typeFilter !== "todos" && tx.tipo !== typeFilter) {
-        return false;
-      }
-      if (paymentFilter !== "todos" && tx.status_pagamento !== paymentFilter) {
-        return false;
-      }
-      if (withdrawalFilter !== "todos" && tx.status_saque !== withdrawalFilter) {
-        return false;
-      }
-      if (!matchesSaoPauloDateBounds(tx.created_at, dateBounds)) {
-        return false;
-      }
-
-      return true;
-    });
-  }, [
-    transactions,
-    playerFilter,
-    typeFilter,
-    paymentFilter,
-    withdrawalFilter,
-    dateFilter,
-    customStartDate,
-    customEndDate,
-  ]);
-
-  const visibleTransactions = useMemo(
-    () => filteredTransactions.slice(0, visibleCount),
-    [filteredTransactions, visibleCount]
-  );
-
   const playerOptions = useMemo(
     () => [
       { value: "todos", label: "Todos os jogadores" },
@@ -130,15 +105,114 @@ export function TransactionsTable({
     [players]
   );
 
+  function updateQueryParams(updates, { resetPage = true } = {}) {
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
+
+    Object.entries(updates).forEach(([key, value]) => {
+      if (
+        value === undefined ||
+        value === null ||
+        value === "" ||
+        value === "todos" ||
+        value === "todas"
+      ) {
+        params.delete(key);
+      } else {
+        params.set(key, String(value));
+      }
+    });
+
+    if (resetPage) {
+      params.delete("pagina");
+    } else if (Number(params.get("pagina") ?? 1) <= 1) {
+      params.delete("pagina");
+    }
+
+    const queryString = params.toString();
+    const targetUrl = queryString ? `${pathname}?${queryString}` : pathname;
+
+    startTransition(() => {
+      router.replace(targetUrl, { scroll: false });
+    });
+  }
+
   function resetFilters() {
-    setPlayerFilter("todos");
-    setTypeFilter("todos");
-    setPaymentFilter("todos");
-    setWithdrawalFilter("todos");
-    setDateFilter("todas");
-    setCustomStartDate("");
-    setCustomEndDate("");
-    setVisibleCount(PAGE_SIZE);
+    updateQueryParams({
+      jogador: null,
+      tipo: null,
+      pagamento: null,
+      saque: null,
+      periodo: null,
+      data_inicio: null,
+      data_fim: null,
+    });
+  }
+
+  function handlePageChange(nextPage) {
+    if (nextPage < 1 || nextPage > totalPages || nextPage === currentPage) {
+      return;
+    }
+    updateQueryParams({ pagina: nextPage }, { resetPage: false });
+  }
+
+  async function handleExportCsv() {
+    setExportingCsv(true);
+    try {
+      const result = await exportTransactionsCsvDataAction({
+        jogador: playerFilter,
+        tipo: typeFilter,
+        pagamento: paymentFilter,
+        saque: withdrawalFilter,
+        periodo: dateFilter,
+        data_inicio: customStartDate,
+        data_fim: customEndDate,
+      });
+
+      if (!result?.ok) {
+        toast.error(result?.error || "Não foi possível exportar o CSV.");
+        return;
+      }
+
+      const list = result.data ?? [];
+      if (list.length === 0) {
+        toast.info("Não há movimentações no filtro atual para exportar.");
+        return;
+      }
+
+      const headers = [
+        "Data/Hora",
+        "Jogador (Nick)",
+        "Jogador (Nome)",
+        "Operação",
+        "Valor (R$)",
+        "Status Pagamento",
+        "Pago Inicial (R$)",
+        "Abatido Fiado (R$)",
+        "Saque Pix (R$)",
+        "Status Saque",
+        "Gestor",
+        "Observações",
+      ];
+      const rows = list.map((tx) => [
+        formatDateTime(tx.created_at),
+        tx.player?.nick || "",
+        tx.player?.nome || "",
+        TYPE_META[tx.tipo]?.label ?? tx.tipo,
+        Number(tx.valor ?? 0).toFixed(2).replace(".", ","),
+        PAYMENT_META[tx.status_pagamento]?.label ?? tx.status_pagamento,
+        Number(tx.valor_pago_inicial ?? 0).toFixed(2).replace(".", ","),
+        Number(tx.valor_abatido_fiado ?? 0).toFixed(2).replace(".", ","),
+        Number(tx.valor_saque_pix ?? 0).toFixed(2).replace(".", ","),
+        WITHDRAWAL_META[tx.status_saque]?.label ?? tx.status_saque,
+        tx.createdByName || "",
+        tx.observacoes || "",
+      ]);
+
+      downloadCsv("movimentacoes.csv", headers, rows);
+      toast.success(`CSV exportado (${list.length} registros)!`);
+    } finally {
+      setExportingCsv(false);
+    }
   }
 
   function openEditModal(tx) {
@@ -183,14 +257,28 @@ export function TransactionsTable({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setAuditModalOpen(true)}
-          >
-            <History className="h-3.5 w-3.5 text-zinc-300" aria-hidden="true" />
-            <span>Histórico de Alterações ({auditLogs.length})</span>
-          </Button>
+          {exportacaoEnabled && (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={exportingCsv}
+              onClick={handleExportCsv}
+            >
+              <Download className="h-3.5 w-3.5 text-zinc-300" aria-hidden="true" />
+              <span>Exportar CSV</span>
+            </Button>
+          )}
+
+          {auditoriaEnabled && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setAuditModalOpen(true)}
+            >
+              <History className="h-3.5 w-3.5 text-zinc-300" aria-hidden="true" />
+              <span>Histórico de Alterações ({auditLogs.length})</span>
+            </Button>
+          )}
 
           {hasFilters && (
             <Button variant="ghost" size="sm" onClick={resetFilters}>
@@ -206,19 +294,15 @@ export function TransactionsTable({
           aria-label="Filtrar histórico por jogador"
           options={playerOptions}
           value={playerFilter}
-          onChange={(event) => {
-            setPlayerFilter(event.target.value);
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onChange={(event) =>
+            updateQueryParams({ jogador: event.target.value })
+          }
         />
 
         <Select
           aria-label="Filtrar histórico por tipo"
           value={typeFilter}
-          onChange={(event) => {
-            setTypeFilter(event.target.value);
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onChange={(event) => updateQueryParams({ tipo: event.target.value })}
           options={[
             { value: "todos", label: "Todos os tipos" },
             { value: "buyin_pix", label: "Buy-in Pix" },
@@ -232,10 +316,9 @@ export function TransactionsTable({
         <Select
           aria-label="Filtrar histórico por status de pagamento"
           value={paymentFilter}
-          onChange={(event) => {
-            setPaymentFilter(event.target.value);
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onChange={(event) =>
+            updateQueryParams({ pagamento: event.target.value })
+          }
           options={[
             { value: "todos", label: "Status pagamento: Todos" },
             { value: "pendente", label: "Não Pago" },
@@ -248,10 +331,7 @@ export function TransactionsTable({
         <Select
           aria-label="Filtrar histórico por status de saque"
           value={withdrawalFilter}
-          onChange={(event) => {
-            setWithdrawalFilter(event.target.value);
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onChange={(event) => updateQueryParams({ saque: event.target.value })}
           options={[
             { value: "todos", label: "Status saque: Todos" },
             { value: "pendente", label: "Pix Pendente" },
@@ -265,13 +345,20 @@ export function TransactionsTable({
           value={dateFilter}
           onChange={(event) => {
             const next = event.target.value;
-            setDateFilter(next);
-            if (next === "custom" && !customStartDate && !customEndDate) {
+            if (next === "custom") {
               const today = toSaoPauloDateIso(new Date());
-              setCustomStartDate(today);
-              setCustomEndDate(today);
+              updateQueryParams({
+                periodo: "custom",
+                data_inicio: customStartDate || today,
+                data_fim: customEndDate || today,
+              });
+            } else {
+              updateQueryParams({
+                periodo: next,
+                data_inicio: null,
+                data_fim: null,
+              });
             }
-            setVisibleCount(PAGE_SIZE);
           }}
           options={DATE_FILTER_OPTIONS}
         />
@@ -293,10 +380,12 @@ export function TransactionsTable({
             aria-label="Data inicial"
             inputClassName="[color-scheme:dark]"
             value={customStartDate}
-            onChange={(event) => {
-              setCustomStartDate(event.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
+            onChange={(event) =>
+              updateQueryParams({
+                periodo: "custom",
+                data_inicio: event.target.value || toSaoPauloDateIso(new Date()),
+              })
+            }
             className="sm:max-w-[180px]"
           />
 
@@ -306,16 +395,18 @@ export function TransactionsTable({
             aria-label="Data final"
             inputClassName="[color-scheme:dark]"
             value={customEndDate}
-            onChange={(event) => {
-              setCustomEndDate(event.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
+            onChange={(event) =>
+              updateQueryParams({
+                periodo: "custom",
+                data_fim: event.target.value || toSaoPauloDateIso(new Date()),
+              })
+            }
             className="sm:max-w-[180px]"
           />
         </div>
       )}
 
-      {filteredTransactions.length === 0 ? (
+      {transactions.length === 0 ? (
         <EmptyState
           icon={BookOpen}
           title={
@@ -337,10 +428,10 @@ export function TransactionsTable({
           }
         />
       ) : (
-        <>
+        <div className={`space-y-4 transition-opacity ${isPending ? "opacity-60" : ""}`}>
           {/* Cards para Mobile (< md) */}
           <div className="grid grid-cols-1 gap-3 md:hidden">
-            {visibleTransactions.map((tx) => {
+            {transactions.map((tx) => {
               const typeMeta = TYPE_META[tx.tipo] ?? {
                 label: tx.tipo,
                 variant: "neutral",
@@ -471,7 +562,7 @@ export function TransactionsTable({
                 </thead>
 
                 <tbody className="divide-y divide-zinc-800/80">
-                  {visibleTransactions.map((tx) => {
+                  {transactions.map((tx) => {
                     const typeMeta = TYPE_META[tx.tipo] ?? {
                       label: tx.tipo,
                       variant: "neutral",
@@ -619,18 +710,16 @@ export function TransactionsTable({
             </div>
           </div>
 
-          {filteredTransactions.length > visibleTransactions.length && (
-            <div className="flex justify-center pt-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-              >
-                Carregar mais ({filteredTransactions.length - visibleTransactions.length} restantes)
-              </Button>
-            </div>
-          )}
-        </>
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            pageSize={pageSize}
+            itemLabel="lançamentos"
+            isPending={isPending}
+            onPageChange={handlePageChange}
+          />
+        </div>
       )}
 
       {/* Modal de Histórico de Alterações e Exclusões */}

@@ -1,19 +1,149 @@
 import { AlertCircle } from "lucide-react";
 import { TransactionsClient } from "@/components/transactions/TransactionsClient";
-import { requireManager } from "@/lib/auth/require-manager";
+import { requireClubFeature } from "@/lib/auth/require-manager";
+import {
+  buildSaoPauloDateFilterBounds,
+  saoPauloDateBoundsToTimestampRange,
+  toSaoPauloDateIso,
+} from "@/lib/utils/formatters";
 
 export const dynamic = "force-dynamic";
+
+const PAGE_SIZE = 50;
 
 const TX_SELECT =
   "id, player_id, tipo, valor, valor_abatido_fiado, valor_saque_pix, status_saque, status_pagamento, valor_pago_inicial, valor_pago_ou_abatido, valor_recebido_pix, marcado_pago_direto, gerar_saque_pix, abater_fiado, metodo_quitacao_card, observacoes, created_by, paid_by, paid_at, pagamento_confirmado_at, pagamento_confirmado_by, created_at";
 
-export default async function MovimentacoesPage() {
-  const { clubId, features, supabase } = await requireManager();
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+const ALLOWED_TYPES = new Set([
+  "buyin_pix",
+  "buyin_fiado",
+  "pagamento_fiado",
+  "cashout",
+  "ajuste",
+]);
+const ALLOWED_PAYMENT_STATUS = new Set([
+  "pendente",
+  "pago",
+  "descontado_no_saque",
+  "nao_aplicavel",
+]);
+const ALLOWED_WITHDRAWAL_STATUS = new Set([
+  "pendente",
+  "pago",
+  "nao_aplicavel",
+]);
+const ALLOWED_DATE_FILTERS = new Set([
+  "todas",
+  "hoje",
+  "ontem",
+  "7dias",
+  "mes",
+  "custom",
+]);
+
+function parseLedgerParams(rawParams) {
+  const rawJogador = String(rawParams?.jogador ?? "todos").trim();
+  const jogador = UUID_REGEX.test(rawJogador) ? rawJogador : "todos";
+
+  const rawTipo = String(rawParams?.tipo ?? "todos").trim();
+  const tipo = ALLOWED_TYPES.has(rawTipo) ? rawTipo : "todos";
+
+  const rawPagamento = String(rawParams?.pagamento ?? "todos").trim();
+  const pagamento = ALLOWED_PAYMENT_STATUS.has(rawPagamento)
+    ? rawPagamento
+    : "todos";
+
+  const rawSaque = String(rawParams?.saque ?? "todos").trim();
+  const saque = ALLOWED_WITHDRAWAL_STATUS.has(rawSaque) ? rawSaque : "todos";
+
+  const rawPeriodo = String(rawParams?.periodo ?? "todas").trim();
+  const periodo = ALLOWED_DATE_FILTERS.has(rawPeriodo) ? rawPeriodo : "todas";
+
+  const todayIso = toSaoPauloDateIso(new Date());
+  let dataInicio = "";
+  let dataFim = "";
+
+  if (periodo === "custom") {
+    const rawStart = String(rawParams?.data_inicio ?? "").trim();
+    const rawEnd = String(rawParams?.data_fim ?? "").trim();
+    dataInicio = ISO_DATE_REGEX.test(rawStart) ? rawStart : todayIso;
+    dataFim = ISO_DATE_REGEX.test(rawEnd) ? rawEnd : todayIso;
+    if (dataInicio && dataFim && dataInicio > dataFim) {
+      [dataInicio, dataFim] = [dataFim, dataInicio];
+    }
+  }
+
+  const parsedPage = Number.parseInt(String(rawParams?.pagina ?? "1"), 10);
+  const pagina = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+
+  return {
+    jogador,
+    tipo,
+    pagamento,
+    saque,
+    periodo,
+    data_inicio: dataInicio,
+    data_fim: dataFim,
+    pagina,
+  };
+}
+
+function buildFilteredLedgerQuery(supabase, clubId, filters) {
+  let query = supabase
+    .from("transactions")
+    .select(TX_SELECT, { count: "exact" })
+    .eq("club_id", clubId);
+
+  if (filters.jogador !== "todos") {
+    query = query.eq("player_id", filters.jogador);
+  }
+  if (filters.tipo !== "todos") {
+    query = query.eq("tipo", filters.tipo);
+  }
+  if (filters.pagamento !== "todos") {
+    query = query.eq("status_pagamento", filters.pagamento);
+  }
+  if (filters.saque !== "todos") {
+    query = query.eq("status_saque", filters.saque);
+  }
+
+  const dateBounds = buildSaoPauloDateFilterBounds(
+    filters.periodo,
+    filters.data_inicio,
+    filters.data_fim
+  );
+  const { startIso, endIso } = saoPauloDateBoundsToTimestampRange(dateBounds);
+
+  if (startIso) {
+    query = query.gte("created_at", startIso);
+  }
+  if (endIso) {
+    query = query.lte("created_at", endIso);
+  }
+
+  return query
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
+}
+
+export default async function MovimentacoesPage({ searchParams }) {
+  const { clubId, features, supabase } =
+    await requireClubFeature("movimentacoes");
+  const resolvedParams = await searchParams;
+  const filters = parseLedgerParams(resolvedParams);
+
+  const from = (filters.pagina - 1) * PAGE_SIZE;
+  const to = from + PAGE_SIZE - 1;
 
   const [
     playersResult,
-    recentTxResult,
+    ledgerResult,
     pendingCardsResult,
+    settledCardsResult,
     pendingWithdrawalsResult,
     profilesResult,
     summaryResult,
@@ -22,16 +152,11 @@ export default async function MovimentacoesPage() {
     supabase
       .from("players")
       .select(
-        "id, nome, nick, id_suprema, telefone, funcao, limite_fiado, saldo_atual, ativo"
+        "id, nome, nick, id_suprema, telefone, funcao, saldo_atual, ativo"
       )
       .eq("club_id", clubId)
       .order("nick", { ascending: true }),
-    supabase
-      .from("transactions")
-      .select(TX_SELECT)
-      .eq("club_id", clubId)
-      .order("created_at", { ascending: false })
-      .limit(1000),
+    buildFilteredLedgerQuery(supabase, clubId, filters).range(from, to),
     supabase
       .from("transactions")
       .select(TX_SELECT)
@@ -39,6 +164,14 @@ export default async function MovimentacoesPage() {
       .eq("tipo", "buyin_fiado")
       .eq("status_pagamento", "pendente")
       .order("created_at", { ascending: false }),
+    supabase
+      .from("transactions")
+      .select(TX_SELECT)
+      .eq("club_id", clubId)
+      .in("tipo", ["buyin_pix", "buyin_fiado"])
+      .neq("status_pagamento", "pendente")
+      .order("created_at", { ascending: false })
+      .limit(200),
     supabase
       .from("transactions")
       .select(TX_SELECT)
@@ -60,10 +193,27 @@ export default async function MovimentacoesPage() {
       .limit(100),
   ]);
 
+  let finalLedgerResult = ledgerResult;
+  const totalCount = Number(ledgerResult.count ?? 0);
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  let currentPage = filters.pagina;
+
+  if (!ledgerResult.error && totalCount > 0 && currentPage > totalPages) {
+    currentPage = totalPages;
+    const clampedFrom = (currentPage - 1) * PAGE_SIZE;
+    const clampedTo = clampedFrom + PAGE_SIZE - 1;
+    finalLedgerResult = await buildFilteredLedgerQuery(
+      supabase,
+      clubId,
+      filters
+    ).range(clampedFrom, clampedTo);
+  }
+
   if (
     playersResult.error ||
-    recentTxResult.error ||
+    finalLedgerResult.error ||
     pendingCardsResult.error ||
+    settledCardsResult.error ||
     pendingWithdrawalsResult.error ||
     summaryResult.error
   ) {
@@ -111,19 +261,18 @@ export default async function MovimentacoesPage() {
     };
   }
 
-  const enrichedTransactions = (recentTxResult.data ?? []).map(enrichTransaction);
+  const ledgerTransactions = (finalLedgerResult.data ?? []).map(
+    enrichTransaction
+  );
 
-  // Garante todos os cards pendentes (mesmo acima de 300 lançamentos) + os recentes pagos/descontados
+  // Garante todos os cards pendentes + cards recentes já quitados/descontados independentemente da paginação
   const sentChipMap = new Map();
   (pendingCardsResult.data ?? []).forEach((tx) => {
     sentChipMap.set(tx.id, enrichTransaction(tx));
   });
-  enrichedTransactions.forEach((tx) => {
-    if (
-      (tx.tipo === "buyin_pix" || tx.tipo === "buyin_fiado") &&
-      !sentChipMap.has(tx.id)
-    ) {
-      sentChipMap.set(tx.id, tx);
+  (settledCardsResult.data ?? []).forEach((tx) => {
+    if (!sentChipMap.has(tx.id)) {
+      sentChipMap.set(tx.id, enrichTransaction(tx));
     }
   });
 
@@ -151,7 +300,22 @@ export default async function MovimentacoesPage() {
       allPlayers={allPlayers}
       sentChipEntries={sentChipEntries}
       pendingWithdrawals={pendingWithdrawals}
-      allTransactions={enrichedTransactions}
+      allTransactions={ledgerTransactions}
+      ledgerPagination={{
+        currentPage,
+        totalPages,
+        totalCount,
+        pageSize: PAGE_SIZE,
+      }}
+      ledgerFilters={{
+        jogador: filters.jogador,
+        tipo: filters.tipo,
+        pagamento: filters.pagamento,
+        saque: filters.saque,
+        periodo: filters.periodo,
+        data_inicio: filters.data_inicio,
+        data_fim: filters.data_fim,
+      }}
       caixaSummary={summaryResult.data ?? null}
       auditLogs={auditLogs}
       features={features}

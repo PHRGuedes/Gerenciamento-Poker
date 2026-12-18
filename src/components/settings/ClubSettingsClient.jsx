@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
+  History,
   Info,
   Plus,
   Save,
@@ -13,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { updateClubSettingsAction } from "@/actions/settings";
+import { ClubAuditModal } from "@/components/audit/ClubAuditModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -31,9 +33,14 @@ const DEFAULT_PARTNERS = [
   { nome: "Sócio 2", percentual: "50" },
 ];
 
-export function ClubSettingsClient({ initialSettings }) {
+export function ClubSettingsClient({
+  initialSettings,
+  clubAuditLogs = [],
+  auditoriaEnabled = true,
+}) {
   const router = useRouter();
   const toast = useToast();
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
 
   const initialPartners =
     Array.isArray(initialSettings?.divisao_socios_json) &&
@@ -167,16 +174,29 @@ export function ClubSettingsClient({ initialSettings }) {
           </p>
         </div>
 
-        <Badge variant="success">
-          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>
-            {formData.id_suprema
-              ? `ID ${formData.id_suprema}`
-              : formData.tipo_operacao === "fisica"
-                ? "Clube Presencial"
-                : "Configurações"}
-          </span>
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {auditoriaEnabled && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setAuditModalOpen(true)}
+            >
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Auditoria ({clubAuditLogs.length})</span>
+            </Button>
+          )}
+
+          <Badge variant="success">
+            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {formData.id_suprema
+                ? `ID ${formData.id_suprema}`
+                : formData.tipo_operacao === "fisica"
+                  ? "Clube Presencial"
+                  : "Configurações"}
+            </span>
+          </Badge>
+        </div>
       </header>
 
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -467,6 +487,12 @@ export function ClubSettingsClient({ initialSettings }) {
           </Button>
         </div>
       </form>
+
+      <ClubAuditModal
+        isOpen={auditModalOpen}
+        onClose={() => setAuditModalOpen(false)}
+        logs={clubAuditLogs}
+      />
     </div>
   );
 }

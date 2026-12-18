@@ -32,6 +32,8 @@ function getBalanceToneClass(saldo) {
 
 export function PlayersTable({
   players,
+  debtAgeByPlayer = {},
+  agingEnabled = true,
   togglingPlayerId,
   hasActiveFilters,
   onResetFilters,
@@ -88,6 +90,7 @@ export function PlayersTable({
           const fnMeta = FUNCTION_META[player.funcao] ?? FUNCTION_META.jogador;
           const isToggling = togglingPlayerId === player.id;
           const saldo = Number(player.saldo_atual ?? 0);
+          const debtDays = agingEnabled ? Number(debtAgeByPlayer[player.id] ?? 0) : 0;
 
           return (
             <article
@@ -148,9 +151,16 @@ export function PlayersTable({
               </div>
 
               <div className="mt-3 flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
-                <p className="text-[11px] uppercase tracking-wider text-zinc-500">
-                  Saldo Atual
-                </p>
+                <div className="flex items-center gap-2">
+                  <p className="text-[11px] uppercase tracking-wider text-zinc-500">
+                    Saldo Atual
+                  </p>
+                  {debtDays >= 7 && (
+                    <Badge variant={debtDays >= 15 ? "danger" : "warning"}>
+                      Há {debtDays}d
+                    </Badge>
+                  )}
+                </div>
                 <p
                   className={`money text-sm font-bold ${getBalanceToneClass(
                     saldo
@@ -231,6 +241,7 @@ export function PlayersTable({
                   FUNCTION_META[player.funcao] ?? FUNCTION_META.jogador;
                 const isToggling = togglingPlayerId === player.id;
                 const saldo = Number(player.saldo_atual ?? 0);
+                const debtDays = agingEnabled ? Number(debtAgeByPlayer[player.id] ?? 0) : 0;
 
                 return (
                   <tr
@@ -288,7 +299,14 @@ export function PlayersTable({
                         saldo
                       )}`}
                     >
-                      {formatCurrency(saldo)}
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {debtDays >= 7 && (
+                          <Badge variant={debtDays >= 15 ? "danger" : "warning"}>
+                            Há {debtDays}d
+                          </Badge>
+                        )}
+                        <span>{formatCurrency(saldo)}</span>
+                      </div>
                     </td>
 
                     <td className="px-4 py-3.5 text-center">
